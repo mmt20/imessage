@@ -1,6 +1,6 @@
-import { AuthActionPanel } from "../components/auth/AuthActionPanel";
-import AuthHeader from "../components/auth/AuthHeader";
-import { AuthHeroPanel } from "../components/auth/AuthHeroPanel";
+import { AuthActionPanel } from "../components/AuthActionPanel";
+import AuthHeader from "../components/AuthHeader";
+import { AuthHeroPanel } from "../components/AuthHeroPanel";
 import { useWallpaper } from "@/features/appearance";
 
 const AuthPage = () => {

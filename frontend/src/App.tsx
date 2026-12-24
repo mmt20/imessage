@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { ThemeProvider } from "@/features/appearance";
 import { WallpaperProvider } from "@/features/appearance";
 import ChatPage from "./pages/ChatPage";
-import AuthPage from "./pages/AuthPage";
+import { AuthPage } from "@/features/auth";
 import { useAuth } from "@clerk/react";
 import PageLoader from "@/shared/components/PageLoader";
 import { useAuthStore } from "./store/useAuthStore";

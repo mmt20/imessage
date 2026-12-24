@@ -2,14 +2,8 @@ import { create } from "zustand";
 import { axiosInstance } from "@/shared/lib/apiClient";
 import type { Socket } from "socket.io-client";
 import { createSocket } from "@/shared/lib/socket";
-
-export interface AuthUser {
-    _id: string;
-    clerkId: string;
-    email: string;
-    fullName: string;
-    profilePic: string;
-}
+import type { AuthUser } from "@/features/auth";
+export type { AuthUser } from "@/features/auth";
 
 interface AuthStore {
     authUser: AuthUser | null;

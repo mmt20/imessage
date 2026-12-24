@@ -1,10 +1,8 @@
-import { useClerk } from "@clerk/react";
 import { Button } from "@heroui/react";
 import { ArrowRightIcon, ShieldCheckIcon, SparklesIcon } from "lucide-react";
 import { AppLogo } from "@/shared/components/AppLogo";
 import { AuthCardShell } from "./AuthCardShell";
-
-const AFTER_AUTH = "/";
+import { useSignInAction } from "../hooks/useSignInAction";
 
 const logoTileClassName = [
     "relative rounded-2xl bg-linear-to-b from-white to-[#f2f2f7] p-2",
@@ -21,7 +19,7 @@ const continueButtonClassName = [
 ].join(" ");
 
 export function AuthActionPanel() {
-    const clerk = useClerk();
+    const signIn = useSignInAction();
 
     return (
         <section className="relative flex flex-1 flex-col items-stretch justify-center overflow-hidden px-5 py-12 sm:px-10 md:px-14 md:py-10 lg:px-16">
@@ -49,9 +47,7 @@ export function AuthActionPanel() {
                         size="lg"
                         variant="primary"
                         className={continueButtonClassName}
-                        onPress={() => {
-                            clerk.openSignIn({ fallbackRedirectUrl: AFTER_AUTH, forceRedirectUrl: AFTER_AUTH });
-                        }}
+                        onPress={signIn}
                     >
                         <span className="relative z-1 flex items-center justify-center gap-2">
                             Continue
