@@ -1,6 +1,7 @@
 import { Tabs } from "@heroui/react";
 import { ConversationRow, type ConversationRowUser } from "./ConversationRow";
 import type { SidebarTab } from "../types";
+import { ConversationListSkeleton } from "./ConversationListSkeleton";
 
 interface SidebarPeoplePanelProps {
     tab: SidebarTab;
@@ -17,7 +18,7 @@ export function SidebarPeoplePanel({ tab, users, selectedId, onSelect, isLoading
     return (
         <Tabs.Panel id={tab} className="flex-1 overflow-x-hidden overflow-y-auto outline-none">
             {isLoading ? (
-                <p role="status" className="px-4 py-6 text-center text-sm text-muted">Loading...</p>
+                <ConversationListSkeleton />
             ) : error ? (
                 <div role="alert" className="space-y-2 px-4 py-6 text-center text-sm text-muted">
                     <p>Unable to load {tab === "chats" ? "conversations" : "users"}.</p>
