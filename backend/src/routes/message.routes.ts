@@ -6,8 +6,7 @@ import { upload } from "../middleware/upload.middleware.js";
 const router = express.Router();
 
 router.get("/users", protectRoute, getUsersForSidebar);
-router.get("/conversations", getConversationsForSidebar);
+router.get("/conversations", protectRoute, getConversationsForSidebar);
 router.get("/:id", protectRoute, getMessages);
 router.post("/send/:id", upload.single("media"), protectRoute, sendMessage);
-// todo: show this in the frontend part
 export default router;

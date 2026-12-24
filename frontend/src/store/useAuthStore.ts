@@ -4,7 +4,7 @@ import { io, type Socket } from "socket.io-client";
 
 const BASE_URL = import.meta.env.MODE === "development" ? "http://localhost:3000" : "/";
 
-interface AuthUser {
+export interface AuthUser {
     _id: string;
     clerkId: string;
     email: string;
@@ -32,10 +32,10 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     checkAuth: async () => {
         set({ isCheckingAuth: true });
         try {
-            const res = await axiosInstance.get("/auth/check");
+            const res = await axiosInstance.get<{ message: string; user: AuthUser }>("/auth/check");
             if (res.status === 200) {
-                set({ authUser: res.data });
-                get().connectSocket(res.data);
+                set({ authUser: res.data.user });
+                get().connectSocket(res.data.user);
             }
         } catch (error) {
             console.error("Error in checkAuth : ", error);
