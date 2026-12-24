@@ -27,6 +27,7 @@ export default function ChatPage() {
                     ) : (
                         <MessageList
                             peerUserId={activeConversation?.id ?? null}
+                            peerName={activeConversation?.peer.name ?? ""}
                             messages={activeConversation?.messages ?? []}
                             isLoading={messagesQuery.isPending}
                             error={messagesQuery.error}

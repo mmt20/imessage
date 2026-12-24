@@ -4,13 +4,17 @@ import type { UIMessage } from "../types";
 import { useScrollToBottom } from "../hooks/useScrollToBottom";
 import { useHistoryScrollAnchor } from "../hooks/useHistoryScrollAnchor";
 import { useMarkAsRead } from "../hooks/useMarkAsRead";
+import { useIsUserTyping } from "../store/useTypingStore";
 import { MessageBubble } from "./MessageBubble";
 import { NoConversationPlaceholder } from "./NoConversationPlaceholder";
 import { MessageListSkeleton } from "./MessageListSkeleton";
 import { MessageDateSeparator } from "./MessageDateSeparator";
+import { TypingIndicatorBubble } from "./TypingIndicatorBubble";
+import { JumpToBottomButton } from "./JumpToBottomButton";
 
 interface MessageListProps {
     peerUserId: string | null;
+    peerName: string;
     messages: UIMessage[];
     isLoading: boolean;
     error: unknown;
@@ -21,8 +25,9 @@ interface MessageListProps {
     onLoadOlder: () => void;
 }
 
-export default function MessageList({ peerUserId, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder }: MessageListProps) {
-    const { scrollRef, onScroll, isNearBottom } = useScrollToBottom(peerUserId, messages, !isLoading && !error);
+export default function MessageList({ peerUserId, peerName, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder }: MessageListProps) {
+    const { scrollRef, contentRef, onScroll, isNearBottom, unseenCount, scrollToBottom } = useScrollToBottom(peerUserId, messages, !isLoading && !error);
+    const isTyping = useIsUserTyping(peerUserId);
     useMarkAsRead(peerUserId, isNearBottom, messages);
     const lastReadId = [...messages].reverse().find((message) => message.kind === "confirmed" && message.role === "me" && message.readAt)?.id;
     const { captureAnchor, updateAnchorOnScroll } = useHistoryScrollAnchor(scrollRef, peerUserId, messages, isLoadingOlder);
@@ -40,7 +45,9 @@ export default function MessageList({ peerUserId, messages, isLoading, error, on
                     <button type="button" className="cursor-pointer text-accent underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" onClick={onRetry}>Retry</button>
                 </div>
             ) : (
-                <div ref={scrollRef} onScroll={handleScroll} className="flex flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-2 py-3 sm:px-3 sm:py-4">
+                <>
+                <div ref={scrollRef} onScroll={handleScroll} className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 sm:px-3 sm:py-4">
+                    <div ref={contentRef} className="flex min-w-0 flex-col gap-1">
                     {hasOlder && (
                         <div className="py-2 text-center">
                             <button type="button" disabled={isLoadingOlder} className="cursor-pointer text-sm text-accent underline disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-accent"
@@ -63,7 +70,11 @@ export default function MessageList({ peerUserId, messages, isLoading, error, on
                             </Fragment>
                         );
                     })}
+                    {isTyping && <TypingIndicatorBubble peerName={peerName || "This person"} />}
+                    </div>
                 </div>
+                {!isNearBottom && <JumpToBottomButton count={unseenCount} onClick={scrollToBottom} />}
+                </>
             )}
         </div>
     );

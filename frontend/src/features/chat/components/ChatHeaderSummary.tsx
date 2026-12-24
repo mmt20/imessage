@@ -3,15 +3,18 @@ import { ChevronLeftIcon } from "lucide-react";
 import type { Peer } from "../types";
 import { AppLogo } from "@/shared/components/AppLogo";
 import { AvatarWithOnlineIndicator } from "./AvatarWithOnlineIndicator";
+import { useIsUserTyping } from "../store/useTypingStore";
 
 interface ChatHeaderSummaryProps {
     peer?: Peer;
+    peerUserId: string | null;
     isOnline: boolean;
     showBack: boolean;
     onBack: () => void;
 }
 
-export function ChatHeaderSummary({ peer, isOnline, showBack, onBack }: ChatHeaderSummaryProps) {
+export function ChatHeaderSummary({ peer, peerUserId, isOnline, showBack, onBack }: ChatHeaderSummaryProps) {
+    const isTyping = useIsUserTyping(peerUserId);
     return (
         <>
             {showBack && (
@@ -30,7 +33,8 @@ export function ChatHeaderSummary({ peer, isOnline, showBack, onBack }: ChatHead
                     <div className="min-w-0 flex-1 text-center sm:text-left">
                         <p className="truncate text-[15px] font-semibold leading-tight">{peer.name}</p>
                         <p className="truncate text-xs text-muted">
-                            {isOnline ? <span className="font-medium text-success">Online</span> : "Offline"}
+                            {isTyping ? <span className="font-medium text-accent">Typing...</span> :
+                                isOnline ? <span className="font-medium text-success">Online</span> : "Offline"}
                         </p>
                     </div>
                 </>

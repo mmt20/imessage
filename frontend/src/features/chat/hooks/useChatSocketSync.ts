@@ -4,6 +4,7 @@ import type { Socket } from "socket.io-client";
 import { appendSocketMessage, applyReadEvent, bumpConversationToTop } from "../lib/messageCache";
 import { bufferSocketMessage } from "../lib/socketMessageBuffer";
 import { revokePreviewUrl } from "../lib/objectUrlRegistry";
+import { useTypingStore } from "../store/useTypingStore";
 import type { ChatMessage, Message, MessagesReadEvent } from "../types";
 import { chatKeys } from "./queryKeys";
 
@@ -32,13 +33,41 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
             bumpConversationToTop(queryClient, viewerId, peerId, message);
         };
         const onRead = (event: MessagesReadEvent) => applyReadEvent(queryClient, viewerId, event);
+        const timers = new Map<string, ReturnType<typeof setTimeout>>();
+        const clearTyping = () => {
+            for (const timer of timers.values()) clearTimeout(timer);
+            timers.clear();
+            useTypingStore.getState().resetTyping();
+        };
+        const onTypingStart = ({ fromUserId }: { fromUserId: string }) => {
+            const previous = timers.get(fromUserId);
+            if (previous) clearTimeout(previous);
+            useTypingStore.getState().setTyping(fromUserId, true);
+            timers.set(fromUserId, setTimeout(() => {
+                timers.delete(fromUserId);
+                useTypingStore.getState().setTyping(fromUserId, false);
+            }, 4000));
+        };
+        const onTypingStop = ({ fromUserId }: { fromUserId: string }) => {
+            const timer = timers.get(fromUserId);
+            if (timer) clearTimeout(timer);
+            timers.delete(fromUserId);
+            useTypingStore.getState().setTyping(fromUserId, false);
+        };
         const onReconnect = () => { void queryClient.invalidateQueries({ queryKey: chatKeys.all(viewerId) }); };
         socket.on("newMessage", onMessage);
         socket.on("messagesRead", onRead);
+        socket.on("typing:start", onTypingStart);
+        socket.on("typing:stop", onTypingStop);
+        socket.on("disconnect", clearTyping);
         socket.io.on("reconnect", onReconnect);
         return () => {
             socket.off("newMessage", onMessage);
             socket.off("messagesRead", onRead);
+            socket.off("typing:start", onTypingStart);
+            socket.off("typing:stop", onTypingStop);
+            socket.off("disconnect", clearTyping);
+            clearTyping();
             socket.io.off("reconnect", onReconnect);
         };
     }, [socket, viewerId, queryClient]);
