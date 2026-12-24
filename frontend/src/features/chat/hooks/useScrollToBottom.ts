@@ -8,11 +8,9 @@ export function useScrollToBottom(peerUserId: string | null, messages: UIMessage
     const nearBottom = useRef(true);
     const previousPeer = useRef<string | null>(null);
     const previousLastId = useRef<string | undefined>(undefined);
-    const previousCount = useRef(0);
     const lastMessage = messages.at(-1);
     const lastId = lastMessage?.id;
     const lastRole = lastMessage?.role;
-    const count = messages.length;
 
     const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
         const element = event.currentTarget;
@@ -29,7 +27,7 @@ export function useScrollToBottom(peerUserId: string | null, messages: UIMessage
 
         const switched = previousPeer.current !== peerUserId;
         const lastChanged = previousLastId.current !== lastId;
-        const changed = lastChanged || previousCount.current !== count;
+        const changed = lastChanged;
         if (switched) {
             nearBottom.current = true;
             element.scrollTo({ top: element.scrollHeight, behavior: "auto" });
@@ -39,8 +37,7 @@ export function useScrollToBottom(peerUserId: string | null, messages: UIMessage
         }
         previousPeer.current = peerUserId;
         previousLastId.current = lastId;
-        previousCount.current = count;
-    }, [peerUserId, isReady, lastId, lastRole, count]);
+    }, [peerUserId, isReady, lastId, lastRole]);
 
     return { scrollRef, onScroll };
 }

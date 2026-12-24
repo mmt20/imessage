@@ -1,4 +1,5 @@
 import ImageKit, { toFile } from "@imagekit/nodejs";
+import { randomUUID } from "node:crypto";
 
 const imagekit = new ImageKit({ privateKey: process.env.IMAGEKIT_PRIVATE_KEY });
 
@@ -11,7 +12,7 @@ function hasImageKitConfig() {
 // this helper makes a safe, unique filename for uploaded files.
 function createFileName(originalName = "upload") {
     const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, "_");
-    return `chat-${Date.now()}-${safeName}`;
+    return `chat-${randomUUID()}-${safeName}`;
 }
 
 export interface UploadableFile {
@@ -33,7 +34,15 @@ async function uploadChatMedia(file: UploadableFile) {
         folder: "/chat",
     });
 
-    return result.url;
+    return { url: result.url, fileId: result.fileId };
 }
 
-export { uploadChatMedia, hasImageKitConfig };
+async function deleteChatMedia(fileId: string) {
+    try {
+        await imagekit.files.delete(fileId);
+    } catch (error) {
+        console.warn("Unable to remove unused chat media", error);
+    }
+}
+
+export { uploadChatMedia, deleteChatMedia, hasImageKitConfig };

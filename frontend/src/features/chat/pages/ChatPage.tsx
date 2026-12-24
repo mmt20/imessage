@@ -31,6 +31,10 @@ export default function ChatPage() {
                             isLoading={messagesQuery.isPending}
                             error={messagesQuery.error}
                             onRetry={() => { void messagesQuery.refetch(); }}
+                            hasOlder={messagesQuery.hasOlder}
+                            isLoadingOlder={messagesQuery.isLoadingOlder}
+                            olderError={messagesQuery.olderError}
+                            onLoadOlder={() => { void messagesQuery.loadOlder(); }}
                         />
                     )}
                     {activeConversation && <ChatComposer peerUserId={activeConversation.id} />}

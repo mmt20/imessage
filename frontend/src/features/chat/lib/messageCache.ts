@@ -46,12 +46,26 @@ function messageTime(item: ConfirmedChatMessage) {
     return Number.isNaN(time) ? 0 : time;
 }
 
+export function compareConfirmed(a: ConfirmedChatMessage, b: ConfirmedChatMessage) {
+    return messageTime(a) - messageTime(b) || a.message._id.localeCompare(b.message._id);
+}
+
+export function mergeHistoryPage(list: ChatMessage[], messages: Message[]): ChatMessage[] {
+    const confirmed = new Map<string, ConfirmedChatMessage>();
+    for (const message of messages) confirmed.set(message._id, toConfirmed(message));
+    for (const item of list) if (item.kind === "confirmed") confirmed.set(item.message._id, item);
+    return [
+        ...Array.from(confirmed.values()).sort(compareConfirmed),
+        ...list.filter((item): item is PendingChatMessage => item.kind === "pending"),
+    ];
+}
+
 export function reconcileMessages(serverMessages: Message[], existing: ChatMessage[], fetchStartedAt: number): ChatMessage[] {
     const ids = new Set(serverMessages.map((message) => message._id));
     const retained = existing.filter((item): item is ConfirmedChatMessage => item.kind === "confirmed" &&
         !ids.has(item.message._id) && item.receivedAt !== undefined && item.receivedAt >= fetchStartedAt);
     const confirmed = [...serverMessages.map((message) => toConfirmed(message)), ...retained]
-        .sort((a, b) => messageTime(a) - messageTime(b));
+        .sort(compareConfirmed);
     const pending = existing.filter((item): item is PendingChatMessage => item.kind === "pending");
     return [...confirmed, ...pending];
 }
