@@ -1,7 +1,7 @@
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { formatMessageTime } from "@/shared/lib/date";
 import { useChatStore, type User, type Message } from "../store/useChatStore";
-import { useAuthStore, type AuthUser } from "../store/useAuthStore";
+import { useAuthUser, usePresenceStore, type AuthUser } from "@/features/auth";
 
 export type MessageRole = "me" | "them";
 
@@ -32,7 +32,7 @@ export interface MapUserToConversationParams {
     user: User;
     messages: Message[];
     authUser: AuthUser | null;
-    onlineUsers: string[];
+    onlineUsers: Record<string, true>;
 }
 
 export interface UseSelectedConversationReturn {
@@ -77,7 +77,7 @@ export function mapUserToConversation({
         peer: {
             name: user.fullName,
             subtitle: user.email,
-            isOnline: onlineUsers.includes(user._id),
+            isOnline: Boolean(onlineUsers[user._id]),
             avatarUrl: user.profilePic,
             initials: getInitials(user.fullName),
         },
@@ -91,8 +91,8 @@ export function useSelectedConversation(): UseSelectedConversationReturn {
     const users = useChatStore((state) => state.users);
     const messages = useChatStore((state) => state.messages);
 
-    const authUser = useAuthStore((state) => state.authUser);
-    const onlineUsers = useAuthStore((state) => state.onlineUsers);
+    const { data: authUser } = useAuthUser();
+    const onlineUsers = usePresenceStore((state) => state.onlineUserIds);
 
     const isLargeScreen = useMediaQuery("(min-width: 1024px)");
 
@@ -103,7 +103,7 @@ export function useSelectedConversation(): UseSelectedConversationReturn {
         : null;
 
     const activeConversation: ActiveConversation | null = selectedUser
-        ? mapUserToConversation({ user: selectedUser, messages, authUser, onlineUsers })
+        ? mapUserToConversation({ user: selectedUser, messages, authUser: authUser ?? null, onlineUsers })
         : null;
 
     return {

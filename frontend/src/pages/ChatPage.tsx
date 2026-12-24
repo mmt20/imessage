@@ -2,6 +2,8 @@ import { useWallpaper } from "@/features/appearance";
 import { useChatStore } from "../store/useChatStore";
 import { useSelectedConversation } from "../hooks/useSelectedConversation";
 import { useEffect } from "react";
+import { useParams } from "react-router";
+import { useSocketConnection } from "@/shared/lib/socketConnection";
 import ChatSidebar from "../components/chat/ChatSidebar";
 import { ChatHeader } from "../components/chat/ChatHeader";
 import { ChatComposer } from "../components/chat/ChatComposer";
@@ -12,9 +14,16 @@ const ChatPage = () => {
     const getMessages = useChatStore((state) => state.getMessages);
     const getUsers = useChatStore((state) => state.getUsers);
     const subscribeToMessages = useChatStore((state) => state.subscribeToMessages);
-    const unSubscribeFromMessages = useChatStore((state) => state.unSubscribeFromMessages);
+    const setActiveConversationId = useChatStore((state) => state.setActiveConversationId);
+    const { userId } = useParams<{ userId: string }>();
+    const socket = useSocketConnection()?.socket ?? null;
 
     const { activeConversation, activeConversationId, isLargeScreen } = useSelectedConversation();
+
+    // Keep the legacy chat store in sync with the URL until the chat feature migration.
+    useEffect(() => {
+        setActiveConversationId(userId ?? null);
+    }, [userId, setActiveConversationId]);
 
     useEffect(() => {
         getUsers();
@@ -25,11 +34,12 @@ const ChatPage = () => {
         if (!activeConversationId) return;
 
         getMessages(activeConversationId);
-        subscribeToMessages(activeConversationId);
+    }, [activeConversationId, getMessages]);
 
-        // cleanup
-        return () => unSubscribeFromMessages();
-    }, [activeConversationId, getMessages, subscribeToMessages, unSubscribeFromMessages]);
+    useEffect(() => {
+        if (!activeConversationId || !socket) return;
+        return subscribeToMessages(activeConversationId, socket);
+    }, [activeConversationId, socket, subscribeToMessages]);
 
     return (
         <div className="flex h-dvh flex-col overflow-hidden p-2 sm:p-3 md:p-8" style={frameStyle}>

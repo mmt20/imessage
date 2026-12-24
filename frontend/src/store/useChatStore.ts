@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { axiosInstance } from "@/shared/lib/apiClient";
-import { useAuthStore } from "./useAuthStore";
+import type { Socket } from "socket.io-client";
 import toast from "react-hot-toast";
 import { isAxiosError } from "axios";
 
@@ -28,6 +28,19 @@ export interface Message {
 
 export type SidebarTab = "chats" | "users";
 
+let sessionGeneration = 0;
+
+/** Temporary cleanup for the legacy chat store until its query migration. */
+export function resetLegacyChatSession() {
+    sessionGeneration += 1;
+    useChatStore.setState({
+        users: [], conversations: [], messages: [], selectedUser: null,
+        activeConversationId: null, searchQuery: "", composerText: "",
+        isUsersLoading: false, isConversationsLoading: false,
+        isMessagesLoading: false, isSendingMedia: false,
+    });
+}
+
 export interface ChatStore {
     users: User[];
     conversations: User[];
@@ -47,9 +60,8 @@ export interface ChatStore {
     getConversations: () => Promise<void>;
     getMessages: (userId: string) => Promise<void>;
     sendMessage: (messageData: { text?: string } | FormData) => Promise<boolean>;
-    subscribeToMessages: (userId: string) => void;
+    subscribeToMessages: (userId: string, socket: Socket | null) => () => void;
     setSelectedUser: (user: User | null) => void;
-    unSubscribeFromMessages: () => void;
     setActiveConversationId: (conversationId: string | null) => void;
     setSearchQuery: (searchQuery: string) => void;
     setSidebarTab: (sidebarTab: SidebarTab) => void;
@@ -77,9 +89,11 @@ export const useChatStore = create<ChatStore>()(
     isSendingMedia: false,
 
     getUsers: async () => {
+        const generation = sessionGeneration;
         set({ isUsersLoading: true });
         try {
             const res = await axiosInstance.get<User[]>("/messages/users");
+            if (generation !== sessionGeneration) return;
             if (res.status === 200) {
                 set((state) => {
                     const targetId = state.activeConversationId ?? state.selectedUser?._id ?? null;
@@ -97,14 +111,16 @@ export const useChatStore = create<ChatStore>()(
         } catch (error) {
             console.error("Error in getUsers : ", error);
         } finally {
-            set({ isUsersLoading: false });
+            if (generation === sessionGeneration) set({ isUsersLoading: false });
         }
     },
 
     getConversations: async () => {
+        const generation = sessionGeneration;
         set({ isConversationsLoading: true });
         try {
             const res = await axiosInstance.get<User[]>("/messages/conversations");
+            if (generation !== sessionGeneration) return;
             if (res.status === 200) {
                 set((state) => ({
                     conversations: res.data,
@@ -120,15 +136,17 @@ export const useChatStore = create<ChatStore>()(
         } catch (error) {
             console.error("Error in getConversations : ", error);
         } finally {
-            set({ isConversationsLoading: false });
+            if (generation === sessionGeneration) set({ isConversationsLoading: false });
         }
     },
 
     getMessages: async (userId: string) => {
         if (!userId) return;
+        const generation = sessionGeneration;
         set({ isMessagesLoading: true });
         try {
             const res = await axiosInstance.get<Message[]>(`/messages/${userId}`);
+            if (generation !== sessionGeneration) return;
             if (res.status === 200) {
                 set({ messages: res.data });
             }
@@ -136,46 +154,42 @@ export const useChatStore = create<ChatStore>()(
             const message = isAxiosError(error) ? error.response?.data?.message : undefined;
             toast.error(message || "Failed to load messages");
         } finally {
-            set({ isMessagesLoading: false });
+            if (generation === sessionGeneration) set({ isMessagesLoading: false });
         }
     },
 
     sendMessage: async (messageData: { text?: string } | FormData) => {
+        const generation = sessionGeneration;
         const { selectedUser, activeConversationId } = get();
         const receiverId = selectedUser?._id ?? activeConversationId;
         if (!receiverId) return false;
         try {
             const res = await axiosInstance.post<Message>(`/messages/send/${receiverId}`, messageData);
+            if (generation !== sessionGeneration) return false;
             set((state) => ({ messages: [...state.messages, res.data] }));
             get().getConversations();
             return true;
         } catch (error) {
+            if (generation !== sessionGeneration) return false;
             const message = isAxiosError(error) ? error.response?.data?.message : undefined;
             toast.error(message || "Failed to send messages");
             return false;
         }
     },
 
-    subscribeToMessages: (userId: string) => {
-        if (!userId) return;
-        const socket = useAuthStore.getState().socket;
-        if (!socket) return;
-        socket.off("newMessage");
-        socket.on("newMessage", (newMessage: Message) => {
+    subscribeToMessages: (userId: string, socket: Socket | null) => {
+        if (!userId || !socket) return () => {};
+        const onMessage = (newMessage: Message) => {
             // if i am not the recvier then i will not recive the message
             if (String(newMessage.senderId) !== String(userId)) return;
             set((state) => ({ messages: [...state.messages, newMessage] }));
             get().getConversations();
-        });
+        };
+        socket.on("newMessage", onMessage);
+        return () => { socket.off("newMessage", onMessage); };
     },
 
     setSelectedUser: (user: User | null) => set({ selectedUser: user }),
-
-    unSubscribeFromMessages: () => {
-        const socket = useAuthStore.getState().socket;
-        if (!socket) return;
-        socket.off("newMessage");
-    },
 
     setActiveConversationId: (conversationId: string | null) =>
         set((state) => ({
@@ -193,6 +207,7 @@ export const useChatStore = create<ChatStore>()(
     setSoundEnabled: (isSoundEnabled: boolean) => set({ isSoundEnabled }),
 
     sendTextMessage: async (conversationId: string) => {
+        const generation = sessionGeneration;
         const rawText = get().composerText;
         const messageText = rawText.trim();
         if (!messageText || !conversationId) return false;
@@ -200,7 +215,7 @@ export const useChatStore = create<ChatStore>()(
         const didSend = await get().sendMessage({
             text: messageText,
         });
-        if (!didSend) {
+        if (!didSend && generation === sessionGeneration) {
             set((state) => ({ composerText: state.composerText || rawText }));
         }
         return didSend;
@@ -208,13 +223,14 @@ export const useChatStore = create<ChatStore>()(
 
     sendMediaMessages: async ({ conversationId, file }: { conversationId: string; file: File }) => {
         if (!conversationId || !file) return false;
+        const generation = sessionGeneration;
         const formData = new FormData();
         formData.append("media", file);
         set({ isSendingMedia: true });
         try {
             return await get().sendMessage(formData);
         } finally {
-            set({ isSendingMedia: false });
+            if (generation === sessionGeneration) set({ isSendingMedia: false });
         }
     },
         }),
@@ -223,8 +239,16 @@ export const useChatStore = create<ChatStore>()(
             partialize: (state) => ({
                 isSoundEnabled: state.isSoundEnabled,
                 sidebarTab: state.sidebarTab,
-                activeConversationId: state.activeConversationId,
             }),
+            // Ignore the activeConversationId saved by older versions.
+            merge: (persisted, current) => {
+                const saved = persisted as Partial<Pick<ChatStore, "isSoundEnabled" | "sidebarTab">>;
+                return {
+                    ...current,
+                    isSoundEnabled: saved.isSoundEnabled ?? current.isSoundEnabled,
+                    sidebarTab: saved.sidebarTab ?? current.sidebarTab,
+                };
+            },
         },
     ),
 );
