@@ -1,4 +1,4 @@
-import type { Message } from "../types";
+import type { Message, MessagesReadEvent } from "../types";
 
 interface BufferedMessage {
     message: Message;
@@ -6,6 +6,8 @@ interface BufferedMessage {
 }
 
 const buffers = new Map<string, BufferedMessage[]>();
+const readBuffers = new Map<string, MessagesReadEvent[]>();
+const olderReadBuffers = new Map<string, Set<MessagesReadEvent[]>>();
 const bufferKey = (viewerId: string, peerUserId: string) => JSON.stringify([viewerId, peerUserId]);
 
 export function bufferSocketMessage(viewerId: string, peerUserId: string, message: Message) {
@@ -23,10 +25,45 @@ export function takeBufferedMessages(viewerId: string, peerUserId: string) {
     return messages;
 }
 
+export function bufferReadEvent(viewerId: string, peerUserId: string, event: MessagesReadEvent) {
+    const key = bufferKey(viewerId, peerUserId);
+    readBuffers.set(key, [...(readBuffers.get(key) ?? []), event]);
+}
+
+export function takeBufferedReadEvents(viewerId: string, peerUserId: string) {
+    const key = bufferKey(viewerId, peerUserId);
+    const events = readBuffers.get(key) ?? [];
+    readBuffers.delete(key);
+    return events;
+}
+
+export function beginOlderReadBuffer(viewerId: string, peerUserId: string) {
+    const key = bufferKey(viewerId, peerUserId);
+    const buffers = olderReadBuffers.get(key) ?? new Set<MessagesReadEvent[]>();
+    const events: MessagesReadEvent[] = [];
+    buffers.add(events);
+    olderReadBuffers.set(key, buffers);
+    return {
+        events,
+        dispose: () => {
+            buffers.delete(events);
+            if (buffers.size === 0 && olderReadBuffers.get(key) === buffers) olderReadBuffers.delete(key);
+        },
+    };
+}
+
+export function bufferOlderReadEvent(viewerId: string, peerUserId: string, event: MessagesReadEvent) {
+    for (const events of olderReadBuffers.get(bufferKey(viewerId, peerUserId)) ?? []) events.push(event);
+}
+
 export function clearSocketMessageBuffers() {
     buffers.clear();
+    readBuffers.clear();
+    olderReadBuffers.clear();
 }
 
 export function discardBufferedMessages(viewerId: string, peerUserId: string) {
     buffers.delete(bufferKey(viewerId, peerUserId));
+    readBuffers.delete(bufferKey(viewerId, peerUserId));
+    olderReadBuffers.delete(bufferKey(viewerId, peerUserId));
 }

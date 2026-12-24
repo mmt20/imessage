@@ -7,6 +7,9 @@ export interface ConversationRowUser {
     name: string;
     avatarUrl: string;
     initials: string;
+    preview?: string;
+    timestamp?: string;
+    unreadCount?: number;
 }
 
 interface ConversationRowProps {
@@ -32,7 +35,15 @@ export function ConversationRow({ user, selected, onSelect }: ConversationRowPro
             </AvatarWithOnlineIndicator>
 
             <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-semibold">{user.name}</p>
+                <div className="flex min-w-0 items-baseline gap-2">
+                    <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{user.name}</p>
+                    {user.timestamp && <span className="shrink-0 text-xs text-muted">{user.timestamp}</span>}
+                </div>
+                {user.preview && <div className="flex min-w-0 items-center gap-2">
+                    <p className="min-w-0 flex-1 truncate text-sm text-muted">{user.preview}</p>
+                    {Boolean(user.unreadCount) && <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground"
+                        aria-label={`${user.unreadCount} unread messages`}>{user.unreadCount}</span>}
+                </div>}
             </div>
         </button>
     );

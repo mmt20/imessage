@@ -37,8 +37,12 @@ export function toUIMessage(message: ChatMessage, viewerId?: string): UIMessage 
         text: dto.text ?? "",
         time: formatMessageTime(dto.createdAt),
         createdAt: dto.createdAt,
+        readAt: dto.readAt ?? null,
+        reactions: dto.reactions ?? [],
+        reactionVersion: dto.reactionVersion ?? 0,
         imageUrl: dto.image,
         videoUrl: dto.video,
+        clientId: dto.senderId === viewerId ? dto.clientMessageId : undefined,
         kind: "confirmed",
     };
 }

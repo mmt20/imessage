@@ -6,9 +6,10 @@ interface ComposerInputProps {
     onTextChange: (text: string) => void;
     onSend: () => void;
     disabled?: boolean;
+    hasAttachment?: boolean;
 }
 
-export function ComposerInput({ text, onTextChange, onSend, disabled = false }: ComposerInputProps) {
+export function ComposerInput({ text, onTextChange, onSend, disabled = false, hasAttachment = false }: ComposerInputProps) {
     return (
         <>
             <TextArea
@@ -31,7 +32,7 @@ export function ComposerInput({ text, onTextChange, onSend, disabled = false }: 
             <Button
                 variant="primary"
                 isIconOnly
-                isDisabled={disabled || !text.trim()}
+                isDisabled={disabled || (!text.trim() && !hasAttachment)}
                 aria-label="Send message"
                 onPress={onSend}
             >

@@ -1,13 +1,16 @@
 import { useNavigate, useParams } from "react-router";
+import { formatConversationTime } from "@/shared/lib/date";
 import { getInitials } from "../lib/chatViewModels";
 import { useChatUIStore } from "../store/useChatUIStore";
 import type { User } from "../types";
 import { useConversationsQuery } from "./useConversationsQuery";
 import { useUsersQuery } from "./useUsersQuery";
+import { useChatViewerId } from "./useChatViewerId";
 
 export function useChatSidebar() {
     const usersQuery = useUsersQuery();
     const conversationsQuery = useConversationsQuery();
+    const viewerId = useChatViewerId();
     const searchQuery = useChatUIStore((state) => state.searchQuery);
     const setSearchQuery = useChatUIStore((state) => state.setSearchQuery);
     const sidebarTab = useChatUIStore((state) => state.sidebarTab);
@@ -21,7 +24,13 @@ export function useChatSidebar() {
             id: user._id, name: user.fullName, avatarUrl: user.profilePic, initials: getInitials(user.fullName),
         }));
     return {
-        conversations: rows(conversationsQuery.data ?? []),
+        conversations: (conversationsQuery.data ?? [])
+            .filter(({ user }) => !search || user.fullName.toLowerCase().includes(search))
+            .map(({ user, lastMessage, unreadCount }) => ({
+                id: user._id, name: user.fullName, avatarUrl: user.profilePic, initials: getInitials(user.fullName),
+                preview: `${lastMessage.senderId === viewerId ? "You: " : ""}${lastMessage.text || (lastMessage.image ? "Photo" : lastMessage.video ? "Video" : "Message")}`,
+                timestamp: formatConversationTime(lastMessage.createdAt), unreadCount,
+            })),
         users: rows(usersQuery.data ?? []),
         usersQuery, conversationsQuery, searchQuery, setSearchQuery, sidebarTab, setSidebarTab,
         activeUserId: userId ?? null,

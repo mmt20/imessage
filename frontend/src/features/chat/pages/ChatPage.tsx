@@ -27,13 +27,18 @@ export default function ChatPage() {
                     ) : (
                         <MessageList
                             peerUserId={activeConversation?.id ?? null}
+                            peerName={activeConversation?.peer.name ?? ""}
                             messages={activeConversation?.messages ?? []}
                             isLoading={messagesQuery.isPending}
                             error={messagesQuery.error}
                             onRetry={() => { void messagesQuery.refetch(); }}
+                            hasOlder={messagesQuery.hasOlder}
+                            isLoadingOlder={messagesQuery.isLoadingOlder}
+                            olderError={messagesQuery.olderError}
+                            onLoadOlder={() => { void messagesQuery.loadOlder(); }}
                         />
                     )}
-                    {activeConversation && <ChatComposer peerUserId={activeConversation.id} />}
+                    {activeConversation && <ChatComposer key={activeConversation.id} peerUserId={activeConversation.id} />}
                 </div>
             </div>
         </div>

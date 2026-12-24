@@ -2,20 +2,25 @@ import { withTransform } from "@/shared/lib/imagekit";
 import { MessageVideo } from "./MessageVideo";
 import type { UIMessage } from "../types";
 import { FailedMessageActions } from "./FailedMessageActions";
+import { ReactionControls } from "./ReactionControls";
+import { ImageLightbox } from "./ImageLightbox";
+import { getPreviewUrl } from "../lib/objectUrlRegistry";
 
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 
-export function MessageBubble({ message, peerUserId }: { message: UIMessage; peerUserId: string }) {
+export function MessageBubble({ message, peerUserId, viewerId }: { message: UIMessage; peerUserId: string; viewerId?: string }) {
     const isOwnMessage = message.role === "me";
 
-    return (
-        <div className={`flex w-full ${isOwnMessage ? "justify-end" : "justify-start"}`}>
+    const bubble = (
             <div
-                className={`max-w-[min(90%,28rem)] rounded-2xl px-3 py-2 text-[15px] leading-snug sm:max-w-[min(75%,28rem)] sm:px-3.5 ${message.status === "sending" ? "opacity-70" : ""} ${
+                className={`min-w-0 rounded-2xl px-3 py-2 text-[15px] leading-snug sm:px-3.5 ${message.status === "sending" ? "opacity-70" : ""} ${
                     isOwnMessage ? "rounded-br-md bg-accent text-accent-foreground" : "rounded-bl-md bg-surface"
                 }`}
             >
-                {message.imageUrl ? (
+                {message.imageUrl && message.kind === "confirmed" ? (
+                    <ImageLightbox src={message.imageUrl} thumbnail={withTransform(message.imageUrl, IMAGE_TRANSFORM)}
+                        clientId={message.clientId} previewUrl={message.clientId ? getPreviewUrl(message.clientId) : undefined} />
+                ) : message.imageUrl ? (
                     <img
                         src={withTransform(message.imageUrl, IMAGE_TRANSFORM)}
                         alt=""
@@ -35,6 +40,14 @@ export function MessageBubble({ message, peerUserId }: { message: UIMessage; pee
                     <FailedMessageActions message={message} peerUserId={peerUserId} />
                 )}
             </div>
+    );
+    return (
+        <div className={`group flex w-full ${isOwnMessage ? "justify-end" : "justify-start"}`}>
+            {message.kind === "confirmed" ? (
+                <ReactionControls messageId={message.id} viewerId={viewerId} reactions={message.reactions ?? []} own={isOwnMessage} hasMedia={Boolean(message.imageUrl || message.videoUrl)}>
+                    {bubble}
+                </ReactionControls>
+            ) : <div className="max-w-[min(90%,28rem)] sm:max-w-[min(75%,28rem)]">{bubble}</div>}
         </div>
     );
 }

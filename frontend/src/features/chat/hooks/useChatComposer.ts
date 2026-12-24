@@ -1,8 +1,17 @@
 import { toast } from "react-hot-toast";
+import { useEffect, useRef, useState } from "react";
+import { registerPreviewUrl } from "../lib/objectUrlRegistry";
 import { useChatUIStore } from "../store/useChatUIStore";
 import { useChatViewerId } from "./useChatViewerId";
 import { useKeyboardSound } from "./useKeyboardSound";
 import { useSendMessageMutation } from "./useSendMessageMutation";
+import { useTypingEmitter } from "./useTypingEmitter";
+
+export interface StagedAttachment {
+    file: File;
+    previewUrl: string;
+    mediaKind: "image" | "video";
+}
 
 export function useChatComposer(peerUserId: string) {
     const viewerId = useChatViewerId();
@@ -11,24 +20,55 @@ export function useChatComposer(peerUserId: string) {
     const isSoundEnabled = useChatUIStore((state) => state.isSoundEnabled);
     const { playRandomKeyStrokeSound } = useKeyboardSound();
     const { mutate } = useSendMessageMutation();
+    const typing = useTypingEmitter(peerUserId);
+    const [staged, setStaged] = useState<StagedAttachment | null>(null);
+    const stagedRef = useRef<StagedAttachment | null>(null);
 
-    const updateText = (value: string) => {
-        setDraft(peerUserId, value);
-        if (isSoundEnabled) playRandomKeyStrokeSound();
+    useEffect(() => () => {
+        if (stagedRef.current) URL.revokeObjectURL(stagedRef.current.previewUrl);
+        stagedRef.current = null;
+    }, []);
+
+    const removeAttachment = () => {
+        if (stagedRef.current) URL.revokeObjectURL(stagedRef.current.previewUrl);
+        stagedRef.current = null;
+        setStaged(null);
     };
-    const sendText = () => {
-        if (!viewerId || !text.trim()) return;
-        mutate({ viewerId, peerUserId, text: text.trim() });
-        if (isSoundEnabled) playRandomKeyStrokeSound();
-    };
-    const sendMedia = (file: File) => {
-        if (!viewerId) return;
+    const stageAttachment = (file: File) => {
         if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
             toast.error("Choose an image or video.");
             return;
         }
-        mutate({ viewerId, peerUserId, file });
+        if (file.size > 25 * 1024 * 1024) {
+            toast.error("Attachment must be 25 MB or smaller.");
+            return;
+        }
+        if (stagedRef.current) URL.revokeObjectURL(stagedRef.current.previewUrl);
+        const attachment: StagedAttachment = {
+            file, previewUrl: URL.createObjectURL(file),
+            mediaKind: file.type.startsWith("video/") ? "video" : "image",
+        };
+        stagedRef.current = attachment;
+        setStaged(attachment);
+    };
+
+    const updateText = (value: string) => {
+        setDraft(peerUserId, value);
+        typing.edit(value);
         if (isSoundEnabled) playRandomKeyStrokeSound();
     };
-    return { text, updateText, sendText, sendMedia, canSend: Boolean(viewerId) };
+    const send = () => {
+        typing.stop();
+        const attachment = stagedRef.current;
+        if (!viewerId || (!text.trim() && !attachment)) return;
+        const clientId = crypto.randomUUID();
+        if (attachment) {
+            registerPreviewUrl(clientId, attachment.previewUrl);
+            stagedRef.current = null;
+            setStaged(null);
+        }
+        mutate({ viewerId, peerUserId, text: text.trim() || undefined, file: attachment?.file, clientId });
+        if (isSoundEnabled) playRandomKeyStrokeSound();
+    };
+    return { text, updateText, send, staged, stageAttachment, removeAttachment, canSend: Boolean(viewerId) };
 }

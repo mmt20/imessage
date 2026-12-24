@@ -1,8 +1,13 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import User from "../models/user.model.js";
 import Message from "../models/message.model.js";
-import { hasImageKitConfig, uploadChatMedia } from "../lib/imagekit.js";
-import { getResverSocketId, io } from "../lib/socket.js";
+import { deleteChatMedia, hasImageKitConfig, uploadChatMedia } from "../lib/imagekit.js";
+import {
+    decodeHistoryCursor, DEFAULT_HISTORY_LIMIT, encodeHistoryCursor, fingerprintFile,
+    matchesSendPayload, MAX_HISTORY_LIMIT,
+} from "../lib/messageHistory.js";
+import { emitToUser } from "../lib/socket.js";
 
 export async function getUsersForSidebar(req: Request, res: Response) {
     try {
@@ -23,26 +28,38 @@ export async function getUsersForSidebar(req: Request, res: Response) {
 export async function getConversationsForSidebar(req: Request, res: Response) {
     try {
         const loggedInUserId = req.user?._id;
-
         const conversations = await Message.aggregate([
             // 1. Keep only the messages I sent or received.
             { $match: { $or: [{ senderId: loggedInUserId }, { receiverId: loggedInUserId }] } },
-            // 2. Collapse them into one row per chat partner, noting our latest message time.
+            // Sort first so the first message in each group is the latest.
+            { $sort: { createdAt: -1, _id: -1 } },
+            // 2. Collapse messages into one row per chat partner.
             {
                 $group: {
-                    // The partner is the other person on the message (not me).
+                    // The partner is the other person on the message.
                     _id: { $cond: [{ $eq: ["$senderId", loggedInUserId] }, "$receiverId", "$senderId"] },
-                    lastMessageAt: { $max: "$createdAt" },
+                    lastMessage: { $first: "$$ROOT" },
+                    // Count only unread messages received by the current user.
+                    unreadCount: { $sum: { $cond: [
+                        { $and: [{ $eq: ["$receiverId", loggedInUserId] }, { $eq: [{ $ifNull: ["$readAt", null] }, null] }] },
+                        1, 0,
+                    ] } },
                 },
             },
             // 3. Put the most recent conversation at the top.
-            { $sort: { lastMessageAt: -1 } },
-            // 4. Look up each partner's user profile (comes back as an array).
+            { $sort: { "lastMessage.createdAt": -1, "lastMessage._id": -1 } },
+            // 4. Look up each partner's user profile.
             { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
-            // 5. Pull that profile out of the array and make it the document.
-            { $replaceRoot: { newRoot: { $first: "$user" } } },
-            // 6. Hide the private clerkId field from the result.
-            { $project: { clerkId: 0 } },
+            // Drop rows whose partner no longer exists.
+            { $unwind: "$user" },
+            // 5. Return the profile and message fields needed by the sidebar.
+            { $project: {
+                _id: 0,
+                user: { _id: 1, email: 1, fullName: 1, profilePic: 1 },
+                lastMessage: { _id: 1, senderId: 1, receiverId: 1, text: 1, image: 1, video: 1,
+                    clientMessageId: 1, createdAt: 1, readAt: 1 },
+                unreadCount: 1,
+            } },
         ]);
 
         res.status(200).json(conversations);
@@ -56,19 +73,88 @@ export async function getConversationsForSidebar(req: Request, res: Response) {
     }
 }
 
+export async function markMessagesAsRead(req: Request, res: Response) {
+    try {
+        const { id: peerId } = req.params;
+        const myId = req.user?._id;
+        const upToMessageId: unknown = req.body?.upToMessageId;
+        if (typeof peerId !== "string" || !mongoose.isValidObjectId(peerId) ||
+            typeof upToMessageId !== "string" || !mongoose.isValidObjectId(upToMessageId)) {
+            return res.status(400).json({ message: "A valid peer and message boundary are required" });
+        }
+        const boundary = await Message.findOne({ _id: upToMessageId, senderId: peerId, receiverId: myId })
+            .select("_id createdAt").lean<{ _id: mongoose.Types.ObjectId; createdAt: Date }>();
+        if (!boundary) return res.status(404).json({ message: "Message boundary not found" });
+        const readAt = new Date();
+        const result = await Message.updateMany({
+            senderId: peerId, receiverId: myId, readAt: null,
+            $or: [
+                { createdAt: { $lt: boundary.createdAt } },
+                { createdAt: boundary.createdAt, _id: { $lte: boundary._id } },
+            ],
+        }, { $set: { readAt } });
+        const remainingUnreadCount = await Message.countDocuments({ senderId: peerId, receiverId: myId, readAt: null });
+        const event = {
+            readerId: String(myId), peerId, readThroughMessageId: String(boundary._id),
+            readThroughCreatedAt: boundary.createdAt.toISOString(), readAt: readAt.toISOString(), remainingUnreadCount,
+        };
+        if (result.modifiedCount > 0) {
+            emitToUser(peerId, "messagesRead", event);
+            emitToUser(String(myId), "messagesRead", event);
+        }
+        return res.status(200).json({ ...event, count: result.modifiedCount });
+    } catch (error) {
+        console.error("Error in markMessagesAsRead:", error);
+        return res.status(500).json({ message: "Internal server error" });
+    }
+}
+
 export async function getMessages(req: Request, res: Response) {
     try {
         const { id: userToChatId } = req.params;
         const myId = req.user?._id;
 
-        const messages = await Message.find({
+        if (typeof userToChatId !== "string" || !mongoose.isValidObjectId(userToChatId)) {
+            return res.status(400).json({ message: "Invalid user ID" });
+        }
+
+        const conversation = {
             $or: [
                 { senderId: myId, receiverId: userToChatId },
                 { senderId: userToChatId, receiverId: myId },
             ],
-        }).sort({ createdAt: 1 });
+        };
 
-        res.status(200).json(messages);
+        // Older clients still receive the complete ascending array.
+        if (req.query.limit === undefined && req.query.cursor === undefined) {
+            const messages = await Message.find(conversation).sort({ createdAt: 1, _id: 1 });
+            return res.status(200).json(messages);
+        }
+
+        const limit = req.query.limit === undefined ? DEFAULT_HISTORY_LIMIT : Number(req.query.limit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > MAX_HISTORY_LIMIT) {
+            return res.status(400).json({ message: `limit must be between 1 and ${MAX_HISTORY_LIMIT}` });
+        }
+        const cursor = typeof req.query.cursor === "string" ? decodeHistoryCursor(req.query.cursor) : null;
+        if (req.query.cursor !== undefined && !cursor) {
+            return res.status(400).json({ message: "Invalid history cursor" });
+        }
+        const filter = cursor ? {
+            $and: [conversation, {
+                $or: [
+                    { createdAt: { $lt: cursor.createdAt } },
+                    { createdAt: cursor.createdAt, _id: { $lt: cursor.id } },
+                ],
+            }],
+        } : conversation;
+        const rows = await Message.find(filter).sort({ createdAt: -1, _id: -1 }).limit(limit + 1);
+        const hasMore = rows.length > limit;
+        const page = rows.slice(0, limit);
+        const oldest = page.at(-1);
+        return res.status(200).json({
+            messages: page.reverse(),
+            nextCursor: hasMore && oldest ? encodeHistoryCursor(oldest.createdAt, String(oldest._id)) : null,
+        });
     } catch (error) {
         if (error instanceof Error) {
             console.error("Error in getMessages:", error.message);
@@ -81,39 +167,81 @@ export async function getMessages(req: Request, res: Response) {
 
 export async function sendMessage(req: Request, res: Response) {
     try {
-        const { text } = req.body;
+        const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
         const { id: receiverId } = req.params;
         const senderId = req.user?._id;
+        if (typeof receiverId !== "string" || !mongoose.isValidObjectId(receiverId)) return res.status(400).json({ message: "Invalid user ID" });
+        if (String(receiverId) === String(senderId)) return res.status(400).json({ message: "Cannot send a message to yourself" });
+        if (!await User.exists({ _id: receiverId })) return res.status(404).json({ message: "Recipient not found" });
+        if (!text && !req.file) return res.status(400).json({ message: "Message text or media is required" });
+        if (text.length > 5000) return res.status(400).json({ message: "Message is too long" });
+        const rawId: unknown = req.body?.clientMessageId;
+        if (rawId !== undefined && (typeof rawId !== "string" || !rawId.trim() || rawId.trim().length > 100)) {
+            return res.status(400).json({ message: "Invalid clientMessageId" });
+        }
+        const clientMessageId = typeof rawId === "string" ? rawId.trim() : undefined;
+        const attachmentFingerprint = req.file ? fingerprintFile(req.file.buffer) : null;
+        const payload = { receiverId, text, attachmentFingerprint };
+        const existingResponse = async () => {
+            if (!clientMessageId) return false;
+            const existing = await Message.findOne({ senderId, clientMessageId }).select("+attachmentFingerprint");
+            if (!existing) return false;
+            if (!matchesSendPayload({
+                receiverId: existing.receiverId,
+                text: existing.get("text") as string | undefined,
+                attachmentFingerprint: existing.get("attachmentFingerprint") as string | undefined,
+            }, payload)) {
+                res.status(409).json({ message: "clientMessageId was already used for a different message" });
+            } else {
+                res.status(200).json(existing);
+            }
+            return true;
+        };
+        if (await existingResponse()) return;
 
         let imageUrl;
         let videoUrl;
+        let uploadedFileId: string | undefined;
 
         if (req.file) {
             if (!hasImageKitConfig()) {
                 return res.status(500).json({ message: "Media upload is not configured" });
             }
 
-            const url = await uploadChatMedia(req.file);
-            if (req.file.mimetype.startsWith("video/")) videoUrl = url;
-            else imageUrl = url;
+            const uploaded = await uploadChatMedia(req.file);
+            uploadedFileId = uploaded.fileId;
+            if (req.file.mimetype.startsWith("video/")) videoUrl = uploaded.url;
+            else imageUrl = uploaded.url;
         }
 
         const newMessage = new Message({
             senderId,
             receiverId,
             text,
+            clientMessageId,
+            attachmentFingerprint: attachmentFingerprint ?? undefined,
             image: imageUrl,
             video: videoUrl,
         });
 
-        await newMessage.save();
-
-        const receverSocketId = getResverSocketId(receiverId as string);
-        //only send the message in real time if the receiver is online
-        if (receverSocketId) {
-            // io.to(socketId).emit() sends event to a specific socket
-            io.to(receverSocketId).emit("newMessage", newMessage);
+        try {
+            await newMessage.save();
+        } catch (error) {
+            // Validation fails before an insert is attempted.
+            if (uploadedFileId && error instanceof mongoose.Error.ValidationError) {
+                await deleteChatMedia(uploadedFileId);
+            }
+            if (clientMessageId && error instanceof mongoose.mongo.MongoServerError && error.code === 11000 &&
+                error.keyPattern?.clientMessageId) {
+                if (uploadedFileId) await deleteChatMedia(uploadedFileId);
+                if (await existingResponse()) return;
+            }
+            throw error;
         }
+
+        // Notify both participants, including their other open tabs.
+        emitToUser(receiverId, "newMessage", newMessage);
+        emitToUser(String(senderId), "newMessage", newMessage);
 
         res.status(201).json(newMessage);
     } catch (error) {

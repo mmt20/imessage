@@ -7,6 +7,17 @@ export function formatMessageTime(date?: string | number | Date | null): string 
     });
 }
 
+export function formatConversationTime(date?: string | null): string {
+    const parsed = validDate(date);
+    if (!parsed) return "";
+    const now = new Date();
+    if (getDateGroupKey(parsed) === getDateGroupKey(now)) return formatMessageTime(parsed);
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (getDateGroupKey(parsed) === getDateGroupKey(yesterday)) return "Yesterday";
+    return parsed.toLocaleDateString([], { month: "short", day: "numeric", year: parsed.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
+}
+
 function validDate(date?: string | number | Date | null): Date | null {
     if (date == null || date === "") return null;
     const parsed = new Date(date);

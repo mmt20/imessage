@@ -17,7 +17,7 @@ export function useActiveConversation() {
     const isLargeScreen = useMediaQuery("(min-width: 1024px)");
     const user = peerUserId
         ? usersQuery.data?.find((item) => item._id === peerUserId)
-          ?? conversationsQuery.data?.find((item) => item._id === peerUserId)
+          ?? conversationsQuery.data?.find((item) => item.user._id === peerUserId)?.user
         : undefined;
     const messagesQuery = useMessagesQuery(user ? peerUserId : undefined);
     const unknownUser = Boolean(peerUserId && !user && usersQuery.isSuccess && conversationsQuery.isSuccess);

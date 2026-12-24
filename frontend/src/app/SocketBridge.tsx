@@ -6,7 +6,7 @@ import { createSocket } from "@/shared/lib/socket";
 import { SocketConnectionContext, type SocketConnection } from "@/shared/lib/socketConnection";
 import {
     clearSocketMessageBuffers, discardBufferedMessages, revokeAllPreviewUrls, revokePreviewUrlsForMessages,
-    useChatSocketSync, useChatUIStore, type ChatMessage,
+    resetReactionState, useChatSocketSync, useChatUIStore, type ChatMessage,
 } from "@/features/chat";
 
 export function SocketBridge({ children }: PropsWithChildren) {
@@ -27,6 +27,7 @@ export function SocketBridge({ children }: PropsWithChildren) {
             useChatUIStore.getState().resetTransientState();
             revokeAllPreviewUrls();
             clearSocketMessageBuffers();
+            resetReactionState(queryClient);
         } else if (clerkUserId && previousClerkId.current && clerkUserId !== previousClerkId.current) {
             queryClient.removeQueries({ queryKey: authKeys.me(previousClerkId.current), exact: true });
             queryClient.removeQueries({ queryKey: ["chat"] });
@@ -34,6 +35,7 @@ export function SocketBridge({ children }: PropsWithChildren) {
             useChatUIStore.getState().resetTransientState();
             revokeAllPreviewUrls();
             clearSocketMessageBuffers();
+            resetReactionState(queryClient);
         }
         previousClerkId.current = isSignedIn ? clerkUserId ?? null : null;
     }, [isLoaded, isSignedIn, clerkUserId, queryClient, resetPresence]);

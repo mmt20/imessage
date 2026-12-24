@@ -22,6 +22,7 @@ export function ChatHeader({ activeConversation, peerUserId, isLargeScreen }: Ch
         <header className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-1.5 py-1.5 sm:gap-2 sm:px-2 sm:py-2">
             <ChatHeaderSummary
                 peer={activeConversation?.peer}
+                peerUserId={peerUserId}
                 isOnline={isOnline}
                 showBack={Boolean(peerUserId && !isLargeScreen)}
                 onBack={closeChat}
