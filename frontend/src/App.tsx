@@ -1,5 +1,4 @@
 import { Navigate, Route, Routes } from "react-router";
-import "./App.css";
 import { ThemeProvider } from "./context/ThemeContext";
 import { WallpaperProvider } from "./context/WallpapperContext";
 import ChatPage from "./pages/ChatPage";
