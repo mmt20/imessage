@@ -17,7 +17,8 @@ export function useScrollToBottom<T extends HTMLElement = HTMLDivElement>(
 
     const scrollToBottom = useCallback(
         (behavior: ScrollBehavior = options.behavior ?? "smooth"): void => {
-            scrollRef.current?.scrollIntoView({ behavior });
+            const element = scrollRef.current;
+            if (element) element.scrollTo({ top: element.scrollHeight, behavior });
         },
         [options.behavior],
     );

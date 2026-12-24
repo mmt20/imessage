@@ -5,7 +5,7 @@ import { AuthErrorScreen, useAuthUser } from "@/features/auth";
 import PageLoader from "@/shared/components/PageLoader";
 
 const AuthPage = lazy(() => import("@/features/auth/pages/AuthPage"));
-const ChatPage = lazy(() => import("@/pages/ChatPage"));
+const ChatPage = lazy(() => import("@/features/chat/pages/ChatPage"));
 
 export function AppRouter() {
     const { isLoaded, isSignedIn } = useAuth();

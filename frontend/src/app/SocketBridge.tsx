@@ -4,7 +4,7 @@ import { type PropsWithChildren, useEffect, useRef, useState } from "react";
 import { authKeys, useAuthUser, usePresenceStore } from "@/features/auth";
 import { createSocket } from "@/shared/lib/socket";
 import { SocketConnectionContext, type SocketConnection } from "@/shared/lib/socketConnection";
-import { resetLegacyChatSession } from "@/store/useChatStore";
+import { useChatUIStore } from "@/features/chat";
 
 export function SocketBridge({ children }: PropsWithChildren) {
     const { isLoaded, isSignedIn, userId: clerkUserId } = useAuth();
@@ -21,12 +21,12 @@ export function SocketBridge({ children }: PropsWithChildren) {
         if (!isSignedIn) {
             queryClient.clear();
             resetPresence();
-            resetLegacyChatSession();
+            useChatUIStore.getState().resetTransientState();
         } else if (clerkUserId && previousClerkId.current && clerkUserId !== previousClerkId.current) {
             queryClient.removeQueries({ queryKey: authKeys.me(previousClerkId.current), exact: true });
             queryClient.removeQueries({ queryKey: ["chat"] });
             resetPresence();
-            resetLegacyChatSession();
+            useChatUIStore.getState().resetTransientState();
         }
         previousClerkId.current = isSignedIn ? clerkUserId ?? null : null;
     }, [isLoaded, isSignedIn, clerkUserId, queryClient, resetPresence]);

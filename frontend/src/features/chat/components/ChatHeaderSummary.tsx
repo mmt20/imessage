@@ -1,16 +1,17 @@
 import { Avatar, Button } from "@heroui/react";
 import { ChevronLeftIcon } from "lucide-react";
-import type { Peer } from "../../hooks/useSelectedConversation";
+import type { Peer } from "../types";
 import { AppLogo } from "@/shared/components/AppLogo";
 import { AvatarWithOnlineIndicator } from "./AvatarWithOnlineIndicator";
 
 interface ChatHeaderSummaryProps {
     peer?: Peer;
+    isOnline: boolean;
     showBack: boolean;
     onBack: () => void;
 }
 
-export function ChatHeaderSummary({ peer, showBack, onBack }: ChatHeaderSummaryProps) {
+export function ChatHeaderSummary({ peer, isOnline, showBack, onBack }: ChatHeaderSummaryProps) {
     return (
         <>
             {showBack && (
@@ -20,7 +21,7 @@ export function ChatHeaderSummary({ peer, showBack, onBack }: ChatHeaderSummaryP
             )}
             {peer ? (
                 <>
-                    <AvatarWithOnlineIndicator isOnline={peer.isOnline}>
+                    <AvatarWithOnlineIndicator isOnline={isOnline}>
                         <Avatar className="size-9 shrink-0">
                             <Avatar.Image alt={peer.name} src={peer.avatarUrl} />
                             <Avatar.Fallback className="text-sm font-medium">{peer.initials}</Avatar.Fallback>
@@ -29,7 +30,7 @@ export function ChatHeaderSummary({ peer, showBack, onBack }: ChatHeaderSummaryP
                     <div className="min-w-0 flex-1 text-center sm:text-left">
                         <p className="truncate text-[15px] font-semibold leading-tight">{peer.name}</p>
                         <p className="truncate text-xs text-muted">
-                            {peer.isOnline ? <span className="font-medium text-success">Online</span> : "Offline"}
+                            {isOnline ? <span className="font-medium text-success">Online</span> : "Offline"}
                         </p>
                     </div>
                 </>

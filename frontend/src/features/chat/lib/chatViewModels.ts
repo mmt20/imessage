@@ -1,0 +1,43 @@
+import { formatMessageTime } from "@/shared/lib/date";
+import type { ChatMessage, Peer, UIMessage, User } from "../types";
+
+export function getInitials(name: string) {
+    return name.trim().split(/\s+/).filter(Boolean).map((part) => part[0]).join("");
+}
+
+export function toPeer(user: User): Peer {
+    return {
+        name: user.fullName,
+        subtitle: user.email,
+        avatarUrl: user.profilePic,
+        initials: getInitials(user.fullName),
+    };
+}
+
+export function toUIMessage(message: ChatMessage, viewerId?: string): UIMessage {
+    if (message.kind === "pending") {
+        return {
+            id: message.clientId,
+            role: "me",
+            text: message.text ?? "",
+            time: formatMessageTime(message.createdAt),
+            createdAt: message.createdAt,
+            imageUrl: message.mediaKind === "image" ? message.previewUrl : undefined,
+            videoUrl: message.mediaKind === "video" ? message.previewUrl : undefined,
+            kind: "pending",
+            status: message.status,
+            clientId: message.clientId,
+        };
+    }
+    const dto = message.message;
+    return {
+        id: dto._id,
+        role: dto.senderId === viewerId ? "me" : "them",
+        text: dto.text ?? "",
+        time: formatMessageTime(dto.createdAt),
+        createdAt: dto.createdAt,
+        imageUrl: dto.image,
+        videoUrl: dto.video,
+        kind: "confirmed",
+    };
+}

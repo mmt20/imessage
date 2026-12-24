@@ -1,21 +1,29 @@
-import { useSelectedConversation } from "../../hooks/useSelectedConversation";
-import { useChatStore } from "../../store/useChatStore";
+import { useIsUserOnline } from "@/features/auth";
 import { useNavigate } from "react-router";
+import { useChatUIStore } from "../store/useChatUIStore";
+import type { ActiveConversation } from "../types";
 import { ChatHeaderActions } from "./ChatHeaderActions";
 import { ChatHeaderSummary } from "./ChatHeaderSummary";
 
-export function ChatHeader() {
-    const { activeConversation, isLargeScreen } = useSelectedConversation();
+interface ChatHeaderProps {
+    activeConversation: ActiveConversation | null;
+    peerUserId: string | null;
+    isLargeScreen: boolean;
+}
+
+export function ChatHeader({ activeConversation, peerUserId, isLargeScreen }: ChatHeaderProps) {
     const navigate = useNavigate();
-    const isSoundEnabled = useChatStore((state) => state.isSoundEnabled);
-    const setSoundEnabled = useChatStore((state) => state.setSoundEnabled);
+    const isOnline = useIsUserOnline(activeConversation?.id);
+    const isSoundEnabled = useChatUIStore((state) => state.isSoundEnabled);
+    const setSoundEnabled = useChatUIStore((state) => state.setSoundEnabled);
     const closeChat = () => navigate("/chat");
 
     return (
         <header className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-1.5 py-1.5 sm:gap-2 sm:px-2 sm:py-2">
             <ChatHeaderSummary
                 peer={activeConversation?.peer}
-                showBack={Boolean(activeConversation && !isLargeScreen)}
+                isOnline={isOnline}
+                showBack={Boolean(peerUserId && !isLargeScreen)}
                 onBack={closeChat}
             />
             <ChatHeaderActions

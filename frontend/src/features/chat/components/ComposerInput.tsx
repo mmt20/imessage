@@ -5,9 +5,10 @@ interface ComposerInputProps {
     text: string;
     onTextChange: (text: string) => void;
     onSend: () => void;
+    disabled?: boolean;
 }
 
-export function ComposerInput({ text, onTextChange, onSend }: ComposerInputProps) {
+export function ComposerInput({ text, onTextChange, onSend, disabled = false }: ComposerInputProps) {
     return (
         <>
             <TextArea
@@ -17,6 +18,7 @@ export function ComposerInput({ text, onTextChange, onSend }: ComposerInputProps
                 aria-label="Message"
                 rows={1}
                 value={text}
+                disabled={disabled}
                 onChange={(event) => onTextChange(event.currentTarget.value)}
                 onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -29,7 +31,7 @@ export function ComposerInput({ text, onTextChange, onSend }: ComposerInputProps
             <Button
                 variant="primary"
                 isIconOnly
-                isDisabled={!text.trim()}
+                isDisabled={disabled || !text.trim()}
                 aria-label="Send message"
                 onPress={onSend}
             >

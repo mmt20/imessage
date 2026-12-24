@@ -1,9 +1,8 @@
 import { withTransform } from "@/shared/lib/imagekit";
 import { MessageVideo } from "./MessageVideo";
-import type { UIMessage } from "../../hooks/useSelectedConversation";
+import type { UIMessage } from "../types";
 
-// Compress + size images for the bubble (q-auto works for images; f-auto picks WebP/AVIF).
-const IMAGE_TRANSFORM = "q-auto,w-640,f-auto";
+const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 
 export function MessageBubble({ message }: { message: UIMessage }) {
     const isOwnMessage = message.role === "me";

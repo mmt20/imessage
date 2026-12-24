@@ -1,8 +1,8 @@
 import { UserButton } from "@clerk/react";
 import { Tabs } from "@heroui/react";
 import { APP_NAME, AppLogo } from "@/shared/components/AppLogo";
-import { useChatSidebar } from "../../hooks/useChatSidebar";
-import type { SidebarTab } from "../../store/useChatStore";
+import { useChatSidebar } from "../hooks/useChatSidebar";
+import type { SidebarTab } from "../types";
 import { SidebarSearch } from "./SidebarSearch";
 import { SidebarTabList } from "./SidebarTabList";
 import { SidebarPeoplePanel } from "./SidebarPeoplePanel";
@@ -12,7 +12,7 @@ export default function ChatSidebar() {
     return (
         <aside
             className={`w-full shrink-0 flex-col overflow-hidden border-r border-border lg:w-72 ${
-                !sidebar.isLargeScreen && sidebar.activeConversationId ? "hidden lg:flex" : "flex"
+                sidebar.activeUserId ? "hidden lg:flex" : "flex"
             }`}
         >
             <div className="shrink-0 border-b border-border px-2 pb-2 pt-2.5 sm:px-3 sm:pt-3">
@@ -30,8 +30,18 @@ export default function ChatSidebar() {
             >
                 <SidebarSearch value={sidebar.searchQuery} onChange={sidebar.setSearchQuery} />
                 <SidebarTabList />
-                <SidebarPeoplePanel tab="chats" users={sidebar.conversations} selectedId={sidebar.activeConversationId} onSelect={sidebar.setActiveConversationId} />
-                <SidebarPeoplePanel tab="users" users={sidebar.users} selectedId={sidebar.activeConversationId} onSelect={sidebar.setActiveConversationId} />
+                <SidebarPeoplePanel
+                    tab="chats" users={sidebar.conversations} selectedId={sidebar.activeUserId}
+                    onSelect={sidebar.selectUser} isLoading={sidebar.conversationsQuery.isPending}
+                    error={sidebar.conversationsQuery.error} onRetry={() => { void sidebar.conversationsQuery.refetch(); }}
+                    hasSearch={Boolean(sidebar.searchQuery.trim())}
+                />
+                <SidebarPeoplePanel
+                    tab="users" users={sidebar.users} selectedId={sidebar.activeUserId}
+                    onSelect={sidebar.selectUser} isLoading={sidebar.usersQuery.isPending}
+                    error={sidebar.usersQuery.error} onRetry={() => { void sidebar.usersQuery.refetch(); }}
+                    hasSearch={Boolean(sidebar.searchQuery.trim())}
+                />
             </Tabs>
         </aside>
     );
