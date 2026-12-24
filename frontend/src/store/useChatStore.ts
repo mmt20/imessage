@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { axiosInstance } from "../lib/axios";
+import { axiosInstance } from "@/shared/lib/apiClient";
 import { useAuthStore } from "./useAuthStore";
 import toast from "react-hot-toast";
 import { isAxiosError } from "axios";

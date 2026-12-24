@@ -1,8 +1,8 @@
 import { Button } from "@heroui/react";
 import { Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
-import { ThemePresetPicker } from "../ThemePresetPicker";
-import { ThemeToggle } from "../ThemeToggle";
-import { WallpaperPicker } from "../WallpaperPicker";
+import { ThemePresetPicker } from "@/features/appearance";
+import { ThemeToggle } from "@/features/appearance";
+import { WallpaperPicker } from "@/features/appearance";
 
 interface ChatHeaderActionsProps {
     isSoundEnabled: boolean;

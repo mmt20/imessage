@@ -1,7 +1,7 @@
 import { Avatar, Button } from "@heroui/react";
 import { ChevronLeftIcon } from "lucide-react";
 import type { Peer } from "../../hooks/useSelectedConversation";
-import { AppLogo } from "../AppLogo";
+import { AppLogo } from "@/shared/components/AppLogo";
 import { AvatarWithOnlineIndicator } from "./AvatarWithOnlineIndicator";
 
 interface ChatHeaderSummaryProps {

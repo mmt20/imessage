@@ -1,8 +1,7 @@
 import { create } from "zustand";
-import { axiosInstance } from "../lib/axios";
-import { io, type Socket } from "socket.io-client";
-
-const BASE_URL = import.meta.env.MODE === "development" ? "http://localhost:3000" : "/";
+import { axiosInstance } from "@/shared/lib/apiClient";
+import type { Socket } from "socket.io-client";
+import { createSocket } from "@/shared/lib/socket";
 
 export interface AuthUser {
     _id: string;
@@ -52,9 +51,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
 
     connectSocket: (user: AuthUser) => {
         if (!user || get().socket?.connected) return;
-        const socket = io(BASE_URL, {
-            query: { userId: user._id },
-        });
+        const socket = createSocket(user._id);
         set({ socket });
 
         socket.on("getOnlineUsers", (onlineUsers: string[]) => {

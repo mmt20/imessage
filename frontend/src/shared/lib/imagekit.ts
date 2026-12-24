@@ -12,5 +12,5 @@ export function withTransform(url: string, transform: string): string {
     const [path, query = ""] = url.split("?");
     const params = new URLSearchParams(query);
     params.set("tr", transform);
-    return `${path}?${params.toString()}`;
+    return `${path}?${params.toString().replace(/%2C/gi, ",")}`;
 }

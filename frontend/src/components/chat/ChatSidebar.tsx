@@ -1,6 +1,6 @@
 import { UserButton } from "@clerk/react";
 import { Tabs } from "@heroui/react";
-import { APP_NAME, AppLogo } from "../AppLogo";
+import { APP_NAME, AppLogo } from "@/shared/components/AppLogo";
 import { useChatSidebar } from "../../hooks/useChatSidebar";
 import type { SidebarTab } from "../../store/useChatStore";
 import { SidebarSearch } from "./SidebarSearch";

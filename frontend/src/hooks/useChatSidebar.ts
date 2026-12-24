@@ -1,5 +1,5 @@
 import { getInitials } from "./useSelectedConversation";
-import { useMediaQuery } from "./useMediaQuery";
+import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore, type User } from "../store/useChatStore";
 import type { ConversationRowUser } from "../components/chat/ConversationRow";

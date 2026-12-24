@@ -1,4 +1,4 @@
-import { withTransform } from "../../lib/imagekit";
+import { withTransform } from "@/shared/lib/imagekit";
 import { MessageVideo } from "./MessageVideo";
 import type { UIMessage } from "../../hooks/useSelectedConversation";
 

@@ -1,10 +1,10 @@
 import { Navigate, Route, Routes } from "react-router";
-import { ThemeProvider } from "./context/ThemeContext";
-import { WallpaperProvider } from "./context/WallpapperContext";
+import { ThemeProvider } from "@/features/appearance";
+import { WallpaperProvider } from "@/features/appearance";
 import ChatPage from "./pages/ChatPage";
 import AuthPage from "./pages/AuthPage";
 import { useAuth } from "@clerk/react";
-import PageLoader from "./components/PageLoader";
+import PageLoader from "@/shared/components/PageLoader";
 import { useAuthStore } from "./store/useAuthStore";
 import { useEffect } from "react";
 import { Toaster } from "react-hot-toast";

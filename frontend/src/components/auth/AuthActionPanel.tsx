@@ -1,7 +1,7 @@
 import { useClerk } from "@clerk/react";
 import { Button } from "@heroui/react";
 import { ArrowRightIcon, ShieldCheckIcon, SparklesIcon } from "lucide-react";
-import { AppLogo } from "../AppLogo";
+import { AppLogo } from "@/shared/components/AppLogo";
 import { AuthCardShell } from "./AuthCardShell";
 
 const AFTER_AUTH = "/";

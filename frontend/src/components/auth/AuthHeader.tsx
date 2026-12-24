@@ -1,7 +1,7 @@
-import { APP_NAME, AppLogo } from "../AppLogo";
-import { ThemePresetPicker } from "../ThemePresetPicker";
-import { ThemeToggle } from "../ThemeToggle";
-import { WallpaperPicker } from "../WallpaperPicker";
+import { APP_NAME, AppLogo } from "@/shared/components/AppLogo";
+import { ThemePresetPicker } from "@/features/appearance";
+import { ThemeToggle } from "@/features/appearance";
+import { WallpaperPicker } from "@/features/appearance";
 
 const AuthHeader = () => {
     return (

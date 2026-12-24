@@ -1,5 +1,5 @@
-import { useMediaQuery } from "./useMediaQuery";
-import { formatMessageTime } from "../lib/utils";
+import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
+import { formatMessageTime } from "@/shared/lib/date";
 import { useChatStore, type User, type Message } from "../store/useChatStore";
 import { useAuthStore, type AuthUser } from "../store/useAuthStore";
 

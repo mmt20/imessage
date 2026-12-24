@@ -1,4 +1,4 @@
-import { useWallpaper } from "../context/wallpaper";
+import { useWallpaper } from "@/features/appearance";
 import { useChatStore } from "../store/useChatStore";
 import { useSelectedConversation } from "../hooks/useSelectedConversation";
 import { useEffect } from "react";
