@@ -4,33 +4,34 @@ import { Server } from "socket.io";
 
 const app = express();
 const server = http.createServer(app);
+const allowedOrigins = process.env.FRONTEND_URL || "http://localhost:5173";
+const io = new Server(server, { cors: { origin: [allowedOrigins] } });
+const userSockets = new Map<string, Set<string>>();
 
-const allowdOrigins = process.env.FRONTEND_URL || "http://localhost:5173";
-
-function getResverSocketId(userId: string): string | undefined {
-    return userSocketMap[userId];
+function emitToUser<T>(userId: string, event: string, payload: T) {
+    io.to(userId).emit(event, payload);
 }
-const io = new Server(server, {
-    cors: {
-        origin: [allowdOrigins],
-    },
-});
-
-// online users map = {userId: socketId}
-const userSocketMap = {} as Record<string, string>;
 
 io.on("connection", (socket) => {
     const userId = socket.handshake.query.userId as string;
-    if (userId) userSocketMap[userId] = socket.id;
+    if (!userId) return;
+    void socket.join(userId);
+    const sockets = userSockets.get(userId) ?? new Set<string>();
+    const wasOffline = sockets.size === 0;
+    sockets.add(socket.id);
+    userSockets.set(userId, sockets);
+    if (wasOffline) io.emit("getOnlineUsers", Array.from(userSockets.keys()));
+    else socket.emit("getOnlineUsers", Array.from(userSockets.keys()));
 
-    // socket.emit() sends event to everyone - brodcast
-    io.emit("getOnlineUsers", Object.keys(userSocketMap));
-
-    // scoket.on() is used to listen for events
     socket.on("disconnect", () => {
-        if (userId) delete userSocketMap[userId];
-        io.emit("getOnlineUsers", Object.keys(userSocketMap));
+        const current = userSockets.get(userId);
+        if (!current) return;
+        current.delete(socket.id);
+        if (current.size === 0) {
+            userSockets.delete(userId);
+            io.emit("getOnlineUsers", Array.from(userSockets.keys()));
+        }
     });
 });
 
-export { app, server, io, getResverSocketId };
+export { app, server, io, emitToUser };

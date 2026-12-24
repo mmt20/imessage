@@ -18,7 +18,7 @@ export function useChatComposer(peerUserId: string) {
     };
     const sendText = () => {
         if (!viewerId || !text.trim()) return;
-        mutate({ viewerId, peerUserId, text: text.trim() });
+        mutate({ viewerId, peerUserId, text: text.trim(), clientId: crypto.randomUUID() });
         if (isSoundEnabled) playRandomKeyStrokeSound();
     };
     const sendMedia = (file: File) => {
@@ -27,7 +27,7 @@ export function useChatComposer(peerUserId: string) {
             toast.error("Choose an image or video.");
             return;
         }
-        mutate({ viewerId, peerUserId, file });
+        mutate({ viewerId, peerUserId, file, clientId: crypto.randomUUID() });
         if (isSoundEnabled) playRandomKeyStrokeSound();
     };
     return { text, updateText, sendText, sendMedia, canSend: Boolean(viewerId) };

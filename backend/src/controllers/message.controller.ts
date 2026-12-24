@@ -7,7 +7,7 @@ import {
     decodeHistoryCursor, DEFAULT_HISTORY_LIMIT, encodeHistoryCursor, fingerprintFile,
     matchesSendPayload, MAX_HISTORY_LIMIT,
 } from "../lib/messageHistory.js";
-import { getResverSocketId, io } from "../lib/socket.js";
+import { emitToUser } from "../lib/socket.js";
 
 export async function getUsersForSidebar(req: Request, res: Response) {
     try {
@@ -192,12 +192,8 @@ export async function sendMessage(req: Request, res: Response) {
             throw error;
         }
 
-        const receverSocketId = getResverSocketId(receiverId as string);
-        //only send the message in real time if the receiver is online
-        if (receverSocketId) {
-            // io.to(socketId).emit() sends event to a specific socket
-            io.to(receverSocketId).emit("newMessage", newMessage);
-        }
+        emitToUser(receiverId, "newMessage", newMessage);
+        emitToUser(String(senderId), "newMessage", newMessage);
 
         res.status(201).json(newMessage);
     } catch (error) {

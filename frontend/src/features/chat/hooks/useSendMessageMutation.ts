@@ -17,7 +17,8 @@ export interface SendMessageVariables {
     peerUserId: string;
     text?: string;
     file?: File;
-    clientId?: string;
+    clientId: string;
+    isRetry?: boolean;
 }
 
 interface SendContext {
@@ -34,20 +35,34 @@ export function useSendMessageMutation() {
         queryClient.getQueryData<AuthUser>(authKeys.me(context.clerkUserId))?._id === viewerId;
 
     const mutation = useMutation<Message, Error, SendMessageVariables, SendContext>({
-        mutationFn: ({ peerUserId, text, file }) => {
+        mutationFn: ({ viewerId, peerUserId, text, file, clientId }) => {
+            const confirmed = queryClient.getQueryData<ChatMessage[]>(chatKeys.messages(viewerId, peerUserId))
+                ?.find((item) => item.kind === "confirmed" && item.message.clientMessageId === clientId &&
+                    item.message.senderId === viewerId);
+            if (confirmed?.kind === "confirmed") return Promise.resolve(confirmed.message);
             if (file) {
                 const body = new FormData();
                 body.append("media", file);
+                body.append("clientMessageId", clientId);
                 if (text) body.append("text", text);
                 return sendMessage(peerUserId, body);
             }
-            return sendMessage(peerUserId, { text });
+            return sendMessage(peerUserId, { text, clientMessageId: clientId });
         },
         onMutate: (variables) => {
             if (!clerkUserId || !isCurrentViewer({ clientId: "", clerkUserId }, variables.viewerId)) {
                 throw new Error("Your session has changed.");
             }
-            const clientId = variables.clientId ?? crypto.randomUUID();
+            const clientId = variables.clientId;
+            const key = chatKeys.messages(variables.viewerId, variables.peerUserId);
+            const confirmed = queryClient.getQueryData<ChatMessage[]>(key)?.some((item) =>
+                item.kind === "confirmed" && item.message.clientMessageId === clientId &&
+                item.message.senderId === variables.viewerId);
+            if (confirmed) {
+                queryClient.setQueryData<ChatMessage[]>(key, (list = []) => removePendingMessage(list, clientId));
+                requestAnimationFrame(() => revokePreviewUrl(clientId));
+                return { clientId, clerkUserId };
+            }
             let previewUrl = getPreviewUrl(clientId);
             if (variables.file && !previewUrl) {
                 previewUrl = URL.createObjectURL(variables.file);
@@ -61,10 +76,9 @@ export function useSendMessageMutation() {
                 createdAt: new Date().toISOString(),
                 retryPayload: { text: variables.text, file: variables.file },
             };
-            const key = chatKeys.messages(variables.viewerId, variables.peerUserId);
             queryClient.setQueryData<ChatMessage[]>(key, (list = []) => upsertPendingMessage(list, pending));
             const ui = useChatUIStore.getState();
-            if (!variables.clientId && variables.text && ui.drafts[variables.peerUserId]?.trim() === variables.text) {
+            if (!variables.isRetry && variables.text && ui.drafts[variables.peerUserId]?.trim() === variables.text) {
                 ui.clearDraft(variables.peerUserId);
             }
             return { clientId, clerkUserId };
@@ -77,7 +91,7 @@ export function useSendMessageMutation() {
                     queryClient.setQueryData<ChatMessage[]>(key, (list = []) =>
                         confirmPendingMessage(list, context.clientId, message, Date.now()));
                 }
-                bumpConversationToTop(queryClient, variables.viewerId, variables.peerUserId);
+                bumpConversationToTop(queryClient, variables.viewerId, variables.peerUserId, message._id);
             }
             requestAnimationFrame(() => revokePreviewUrl(context.clientId));
         },
@@ -88,6 +102,13 @@ export function useSendMessageMutation() {
                 return;
             }
             const key = chatKeys.messages(variables.viewerId, variables.peerUserId);
+            const alreadyConfirmed = queryClient.getQueryData<ChatMessage[]>(key)?.some((item) =>
+                item.kind === "confirmed" && item.message.clientMessageId === context.clientId);
+            if (alreadyConfirmed) {
+                queryClient.setQueryData<ChatMessage[]>(key, (list = []) => removePendingMessage(list, context.clientId));
+                requestAnimationFrame(() => revokePreviewUrl(context.clientId));
+                return;
+            }
             if (queryClient.getQueryState(key)) {
                 queryClient.setQueryData<ChatMessage[]>(key, (list = []) => markPendingFailed(list, context.clientId));
             }

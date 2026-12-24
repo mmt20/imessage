@@ -23,7 +23,11 @@ export function confirmPendingMessage(list: ChatMessage[], clientId: string, mes
         replaced = true;
         return alreadyPresent ? [] : [confirmed];
     });
-    return replaced || alreadyPresent ? next : [...next, confirmed];
+    const result = replaced || alreadyPresent ? next : [...next, confirmed];
+    return [
+        ...result.filter((item): item is ConfirmedChatMessage => item.kind === "confirmed").sort(compareConfirmed),
+        ...result.filter((item): item is PendingChatMessage => item.kind === "pending"),
+    ];
 }
 
 export function markPendingFailed(list: ChatMessage[], clientId: string): ChatMessage[] {
@@ -36,8 +40,14 @@ export function removePendingMessage(list: ChatMessage[], clientId: string): Cha
 }
 
 export function appendSocketMessage(list: ChatMessage[], incoming: Message, receivedAt: number): ChatMessage[] {
-    return list.some((item) => item.kind === "confirmed" && item.message._id === incoming._id)
-        ? list : [...list, toConfirmed(incoming, receivedAt)];
+    if (incoming.clientMessageId && list.some((item) => item.kind === "pending" &&
+        item.clientId === incoming.clientMessageId && item.senderId === incoming.senderId &&
+        item.receiverId === incoming.receiverId)) {
+        return confirmPendingMessage(list, incoming.clientMessageId, incoming, receivedAt);
+    }
+    if (list.some((item) => item.kind === "confirmed" && item.message._id === incoming._id)) return list;
+    return mergeHistoryPage(list, [incoming]).map((item) =>
+        item.kind === "confirmed" && item.message._id === incoming._id ? { ...item, receivedAt } : item);
 }
 
 function messageTime(item: ConfirmedChatMessage) {
@@ -66,11 +76,21 @@ export function reconcileMessages(serverMessages: Message[], existing: ChatMessa
         !ids.has(item.message._id) && item.receivedAt !== undefined && item.receivedAt >= fetchStartedAt);
     const confirmed = [...serverMessages.map((message) => toConfirmed(message)), ...retained]
         .sort(compareConfirmed);
-    const pending = existing.filter((item): item is PendingChatMessage => item.kind === "pending");
+    const pending = existing.filter((item): item is PendingChatMessage => item.kind === "pending" &&
+        !serverMessages.some((message) => message.clientMessageId === item.clientId &&
+            message.senderId === item.senderId && message.receiverId === item.receiverId));
     return [...confirmed, ...pending];
 }
 
-export function bumpConversationToTop(queryClient: QueryClient, viewerId: string, peerUserId: string) {
+const handledConversationMessages = new WeakMap<QueryClient, Set<string>>();
+
+export function bumpConversationToTop(queryClient: QueryClient, viewerId: string, peerUserId: string, messageId: string) {
+    const handled = handledConversationMessages.get(queryClient) ?? new Set<string>();
+    const messageKey = JSON.stringify([viewerId, messageId]);
+    if (handled.has(messageKey)) return;
+    handled.add(messageKey);
+    if (handled.size > 1000) handled.delete(handled.values().next().value!);
+    handledConversationMessages.set(queryClient, handled);
     const key = chatKeys.conversations(viewerId);
     const conversations = queryClient.getQueryData<User[]>(key);
     const user = conversations?.find((item) => item._id === peerUserId)

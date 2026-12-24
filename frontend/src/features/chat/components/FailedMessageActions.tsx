@@ -19,7 +19,7 @@ export function FailedMessageActions({ message, peerUserId }: FailedMessageActio
                 <button
                     type="button"
                     className="cursor-pointer underline focus-visible:outline-2 focus-visible:outline-offset-2"
-                    onClick={() => mutate({ viewerId, peerUserId, clientId, ...message.retryPayload })}
+                    onClick={() => mutate({ viewerId, peerUserId, clientId, isRetry: true, ...message.retryPayload })}
                 >
                     Retry
                 </button>
