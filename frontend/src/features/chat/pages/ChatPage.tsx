@@ -38,7 +38,7 @@ export default function ChatPage() {
                             onLoadOlder={() => { void messagesQuery.loadOlder(); }}
                         />
                     )}
-                    {activeConversation && <ChatComposer peerUserId={activeConversation.id} />}
+                    {activeConversation && <ChatComposer key={activeConversation.id} peerUserId={activeConversation.id} />}
                 </div>
             </div>
         </div>

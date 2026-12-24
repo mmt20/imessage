@@ -21,6 +21,7 @@ export function revokePreviewUrl(clientId: string) {
 export function revokePreviewUrlsForMessages(messages: ChatMessage[]) {
     for (const message of messages) {
         if (message.kind === "pending") revokePreviewUrl(message.clientId);
+        else if (message.message.clientMessageId) revokePreviewUrl(message.message.clientMessageId);
     }
 }
 

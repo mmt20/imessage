@@ -24,7 +24,7 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
                     item.kind === "pending" && item.clientId === message.clientMessageId);
                 queryClient.setQueryData<ChatMessage[]>(key, (list = []) =>
                     reconcileReactionUpdates(queryClient, viewerId, appendSocketMessage(list, message, Date.now())));
-                if (matchedPending && message.clientMessageId) {
+                if (matchedPending && message.clientMessageId && !message.image) {
                     const clientId = message.clientMessageId;
                     requestAnimationFrame(() => revokePreviewUrl(clientId));
                 }

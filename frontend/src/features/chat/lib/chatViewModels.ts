@@ -42,6 +42,7 @@ export function toUIMessage(message: ChatMessage, viewerId?: string): UIMessage 
         reactionVersion: dto.reactionVersion ?? 0,
         imageUrl: dto.image,
         videoUrl: dto.video,
+        clientId: dto.senderId === viewerId ? dto.clientMessageId : undefined,
         kind: "confirmed",
     };
 }

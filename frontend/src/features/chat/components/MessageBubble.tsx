@@ -3,6 +3,8 @@ import { MessageVideo } from "./MessageVideo";
 import type { UIMessage } from "../types";
 import { FailedMessageActions } from "./FailedMessageActions";
 import { ReactionControls } from "./ReactionControls";
+import { ImageLightbox } from "./ImageLightbox";
+import { getPreviewUrl } from "../lib/objectUrlRegistry";
 
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 
@@ -15,7 +17,10 @@ export function MessageBubble({ message, peerUserId, viewerId }: { message: UIMe
                     isOwnMessage ? "rounded-br-md bg-accent text-accent-foreground" : "rounded-bl-md bg-surface"
                 }`}
             >
-                {message.imageUrl ? (
+                {message.imageUrl && message.kind === "confirmed" ? (
+                    <ImageLightbox src={message.imageUrl} thumbnail={withTransform(message.imageUrl, IMAGE_TRANSFORM)}
+                        clientId={message.clientId} previewUrl={message.clientId ? getPreviewUrl(message.clientId) : undefined} />
+                ) : message.imageUrl ? (
                     <img
                         src={withTransform(message.imageUrl, IMAGE_TRANSFORM)}
                         alt=""

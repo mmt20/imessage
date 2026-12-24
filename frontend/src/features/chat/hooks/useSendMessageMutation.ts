@@ -56,12 +56,14 @@ export function useSendMessageMutation() {
             }
             const clientId = variables.clientId;
             const key = chatKeys.messages(variables.viewerId, variables.peerUserId);
-            const confirmed = queryClient.getQueryData<ChatMessage[]>(key)?.some((item) =>
+            const confirmed = queryClient.getQueryData<ChatMessage[]>(key)?.find((item) =>
                 item.kind === "confirmed" && item.message.clientMessageId === clientId &&
                 item.message.senderId === variables.viewerId);
             if (confirmed) {
                 queryClient.setQueryData<ChatMessage[]>(key, (list = []) => removePendingMessage(list, clientId));
-                requestAnimationFrame(() => revokePreviewUrl(clientId));
+                if (confirmed.kind === "confirmed" && !confirmed.message.image) {
+                    requestAnimationFrame(() => revokePreviewUrl(clientId));
+                }
                 return { clientId, clerkUserId };
             }
             let previewUrl = getPreviewUrl(clientId);
@@ -95,20 +97,25 @@ export function useSendMessageMutation() {
                 }
                 bumpConversationToTop(queryClient, variables.viewerId, variables.peerUserId, message);
             }
-            requestAnimationFrame(() => revokePreviewUrl(context.clientId));
+            if (!message.image) requestAnimationFrame(() => revokePreviewUrl(context.clientId));
         },
         onError: (error, variables, context) => {
-            if (!context) return;
+            if (!context) {
+                revokePreviewUrl(variables.clientId);
+                return;
+            }
             if (!isCurrentViewer(context, variables.viewerId)) {
                 revokePreviewUrl(context.clientId);
                 return;
             }
             const key = chatKeys.messages(variables.viewerId, variables.peerUserId);
-            const alreadyConfirmed = queryClient.getQueryData<ChatMessage[]>(key)?.some((item) =>
+            const alreadyConfirmed = queryClient.getQueryData<ChatMessage[]>(key)?.find((item) =>
                 item.kind === "confirmed" && item.message.clientMessageId === context.clientId);
             if (alreadyConfirmed) {
                 queryClient.setQueryData<ChatMessage[]>(key, (list = []) => removePendingMessage(list, context.clientId));
-                requestAnimationFrame(() => revokePreviewUrl(context.clientId));
+                if (alreadyConfirmed.kind === "confirmed" && !alreadyConfirmed.message.image) {
+                    requestAnimationFrame(() => revokePreviewUrl(context.clientId));
+                }
                 return;
             }
             if (queryClient.getQueryState(key)) {
