@@ -16,8 +16,24 @@ export interface Message {
     text?: string;
     image?: string;
     video?: string;
+    readAt?: string | null;
     createdAt?: string;
     updatedAt?: string;
+}
+
+export interface ConversationSummary {
+    user: User;
+    lastMessage: Message;
+    unreadCount: number;
+}
+
+export interface MessagesReadEvent {
+    readerId: string;
+    peerId: string;
+    readThroughMessageId: string;
+    readThroughCreatedAt: string;
+    readAt: string;
+    remainingUnreadCount: number;
 }
 
 export interface ConfirmedChatMessage {
@@ -49,6 +65,7 @@ export interface UIMessage {
     text: string;
     time: string;
     createdAt?: string;
+    readAt?: string | null;
     imageUrl?: string;
     videoUrl?: string;
     kind: ChatMessage["kind"];

@@ -4,8 +4,8 @@ import { fetchMessagePage } from "../api/chatApi";
 import type { ChatMessage } from "../types";
 import { chatKeys } from "./queryKeys";
 import { useChatViewerId } from "./useChatViewerId";
-import { appendSocketMessage, mergeHistoryPage, reconcileMessages } from "../lib/messageCache";
-import { takeBufferedMessages } from "../lib/socketMessageBuffer";
+import { appendSocketMessage, applyMessagesRead, mergeHistoryPage, reconcileMessages } from "../lib/messageCache";
+import { beginOlderReadBuffer, takeBufferedMessages, takeBufferedReadEvents } from "../lib/socketMessageBuffer";
 
 interface HistoryState {
     nextCursor: string | null;
@@ -36,7 +36,9 @@ export function useMessagesQuery(peerUserId?: string) {
             const withSocketMessages = buffered.reduce(
                 (list, item) => appendSocketMessage(list, item.message, item.receivedAt), existing,
             );
-            const reconciled = reconcileMessages(page.messages, withSocketMessages, startedAt);
+            const reconciled = takeBufferedReadEvents(viewerId!, peerUserId!).reduce(
+                (list, event) => applyMessagesRead(list, event), reconcileMessages(page.messages, withSocketMessages, startedAt),
+            );
             const oldest = page.messages[0];
             if (!keepOlder || !oldest) return reconciled;
             const older = existing.filter((item) => item.kind === "confirmed" &&
@@ -50,15 +52,22 @@ export function useMessagesQuery(peerUserId?: string) {
 
     const older = useMutation({
         mutationFn: ({ peer, cursor }: { viewer: string; peer: string; cursor: string }) => fetchMessagePage(peer, cursor),
-        onSuccess: (page, { viewer, peer, cursor }) => {
+        onMutate: ({ viewer, peer }) => beginOlderReadBuffer(viewer, peer),
+        onSuccess: (page, { viewer, peer, cursor }, readBuffer) => {
             const key = chatKeys.messages(viewer, peer);
             const metaKey = chatKeys.history(viewer, peer);
             const meta = queryClient.getQueryData<HistoryState>(metaKey);
             if (!queryClient.getQueryState(key) || meta?.nextCursor !== cursor) return;
-            queryClient.setQueryData<ChatMessage[]>(key, (list = []) => mergeHistoryPage(list, page.messages));
+            queryClient.setQueryData<ChatMessage[]>(key, (list = []) => {
+                const merged = mergeHistoryPage(list, page.messages);
+                return (readBuffer?.events ?? []).reduce((items, event) => applyMessagesRead(items, event), merged);
+            });
             queryClient.setQueryData<HistoryState>(metaKey, { nextCursor: page.nextCursor, loadedOlder: true });
         },
-        onSettled: (_data, _error, { viewer, peer }) => { inFlight.current.delete(JSON.stringify([viewer, peer])); },
+        onSettled: (_data, _error, { viewer, peer }, readBuffer) => {
+            readBuffer?.dispose();
+            inFlight.current.delete(JSON.stringify([viewer, peer]));
+        },
     });
     const loadOlder = async () => {
         const cursor = history.data?.nextCursor;

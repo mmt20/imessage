@@ -37,6 +37,7 @@ export function toUIMessage(message: ChatMessage, viewerId?: string): UIMessage 
         text: dto.text ?? "",
         time: formatMessageTime(dto.createdAt),
         createdAt: dto.createdAt,
+        readAt: dto.readAt ?? null,
         imageUrl: dto.image,
         videoUrl: dto.video,
         kind: "confirmed",

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type UIEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type UIEvent } from "react";
 import type { UIMessage } from "../types";
 
 const NEAR_BOTTOM_PX = 120;
@@ -6,6 +6,7 @@ const NEAR_BOTTOM_PX = 120;
 export function useScrollToBottom(peerUserId: string | null, messages: UIMessage[], isReady: boolean) {
     const scrollRef = useRef<HTMLDivElement>(null);
     const nearBottom = useRef(true);
+    const [scrollState, setScrollState] = useState<{ peer: string | null; near: boolean }>({ peer: null, near: true });
     const previousPeer = useRef<string | null>(null);
     const previousLastId = useRef<string | undefined>(undefined);
     const lastMessage = messages.at(-1);
@@ -14,8 +15,10 @@ export function useScrollToBottom(peerUserId: string | null, messages: UIMessage
 
     const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
         const element = event.currentTarget;
-        nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
-    }, []);
+        const near = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
+        nearBottom.current = near;
+        setScrollState((previous) => previous.peer === peerUserId && previous.near === near ? previous : { peer: peerUserId, near });
+    }, [peerUserId]);
 
     useLayoutEffect(() => {
         const element = scrollRef.current;
@@ -39,5 +42,5 @@ export function useScrollToBottom(peerUserId: string | null, messages: UIMessage
         previousLastId.current = lastId;
     }, [peerUserId, isReady, lastId, lastRole]);
 
-    return { scrollRef, onScroll };
+    return { scrollRef, onScroll, isNearBottom: scrollState.peer !== peerUserId || scrollState.near };
 }

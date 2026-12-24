@@ -28,27 +28,38 @@ export async function getUsersForSidebar(req: Request, res: Response) {
 export async function getConversationsForSidebar(req: Request, res: Response) {
     try {
         const loggedInUserId = req.user?._id;
-
         const conversations = await Message.aggregate([
             // 1. Keep only the messages I sent or received.
             { $match: { $or: [{ senderId: loggedInUserId }, { receiverId: loggedInUserId }] } },
-            // 2. Collapse them into one row per chat partner, noting our latest message time.
+            // Sort first so the first message in each group is the latest.
+            { $sort: { createdAt: -1, _id: -1 } },
+            // 2. Collapse messages into one row per chat partner.
             {
                 $group: {
-                    // The partner is the other person on the message (not me).
+                    // The partner is the other person on the message.
                     _id: { $cond: [{ $eq: ["$senderId", loggedInUserId] }, "$receiverId", "$senderId"] },
-                    lastMessageAt: { $max: "$createdAt" },
+                    lastMessage: { $first: "$$ROOT" },
+                    // Count only unread messages received by the current user.
+                    unreadCount: { $sum: { $cond: [
+                        { $and: [{ $eq: ["$receiverId", loggedInUserId] }, { $eq: [{ $ifNull: ["$readAt", null] }, null] }] },
+                        1, 0,
+                    ] } },
                 },
             },
             // 3. Put the most recent conversation at the top.
-            { $sort: { lastMessageAt: -1 } },
-            // 4. Look up each partner's user profile (comes back as an array).
+            { $sort: { "lastMessage.createdAt": -1, "lastMessage._id": -1 } },
+            // 4. Look up each partner's user profile.
             { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
+            // Drop rows whose partner no longer exists.
             { $unwind: "$user" },
-            // 5. Pull that profile out of the array and make it the document.
-            { $replaceRoot: { newRoot: "$user" } },
-            // 6. Hide the private clerkId field from the result.
-            { $project: { clerkId: 0 } },
+            // 5. Return the profile and message fields needed by the sidebar.
+            { $project: {
+                _id: 0,
+                user: { _id: 1, email: 1, fullName: 1, profilePic: 1 },
+                lastMessage: { _id: 1, senderId: 1, receiverId: 1, text: 1, image: 1, video: 1,
+                    clientMessageId: 1, createdAt: 1, readAt: 1 },
+                unreadCount: 1,
+            } },
         ]);
 
         res.status(200).json(conversations);
@@ -59,6 +70,42 @@ export async function getConversationsForSidebar(req: Request, res: Response) {
             console.error("Error in getConversationsForSidebar:", error);
         }
         res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+export async function markMessagesAsRead(req: Request, res: Response) {
+    try {
+        const { id: peerId } = req.params;
+        const myId = req.user?._id;
+        const upToMessageId: unknown = req.body?.upToMessageId;
+        if (typeof peerId !== "string" || !mongoose.isValidObjectId(peerId) ||
+            typeof upToMessageId !== "string" || !mongoose.isValidObjectId(upToMessageId)) {
+            return res.status(400).json({ message: "A valid peer and message boundary are required" });
+        }
+        const boundary = await Message.findOne({ _id: upToMessageId, senderId: peerId, receiverId: myId })
+            .select("_id createdAt").lean<{ _id: mongoose.Types.ObjectId; createdAt: Date }>();
+        if (!boundary) return res.status(404).json({ message: "Message boundary not found" });
+        const readAt = new Date();
+        const result = await Message.updateMany({
+            senderId: peerId, receiverId: myId, readAt: null,
+            $or: [
+                { createdAt: { $lt: boundary.createdAt } },
+                { createdAt: boundary.createdAt, _id: { $lte: boundary._id } },
+            ],
+        }, { $set: { readAt } });
+        const remainingUnreadCount = await Message.countDocuments({ senderId: peerId, receiverId: myId, readAt: null });
+        const event = {
+            readerId: String(myId), peerId, readThroughMessageId: String(boundary._id),
+            readThroughCreatedAt: boundary.createdAt.toISOString(), readAt: readAt.toISOString(), remainingUnreadCount,
+        };
+        if (result.modifiedCount > 0) {
+            emitToUser(peerId, "messagesRead", event);
+            emitToUser(String(myId), "messagesRead", event);
+        }
+        return res.status(200).json({ ...event, count: result.modifiedCount });
+    } catch (error) {
+        console.error("Error in markMessagesAsRead:", error);
+        return res.status(500).json({ message: "Internal server error" });
     }
 }
 
@@ -192,6 +239,7 @@ export async function sendMessage(req: Request, res: Response) {
             throw error;
         }
 
+        // Notify both participants, including their other open tabs.
         emitToUser(receiverId, "newMessage", newMessage);
         emitToUser(String(senderId), "newMessage", newMessage);
 

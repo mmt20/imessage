@@ -91,7 +91,7 @@ export function useSendMessageMutation() {
                     queryClient.setQueryData<ChatMessage[]>(key, (list = []) =>
                         confirmPendingMessage(list, context.clientId, message, Date.now()));
                 }
-                bumpConversationToTop(queryClient, variables.viewerId, variables.peerUserId, message._id);
+                bumpConversationToTop(queryClient, variables.viewerId, variables.peerUserId, message);
             }
             requestAnimationFrame(() => revokePreviewUrl(context.clientId));
         },

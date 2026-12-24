@@ -1,12 +1,16 @@
 import { axiosInstance } from "@/shared/lib/apiClient";
-import type { Message, User } from "../types";
+import type { ConversationSummary, Message, MessagesReadEvent, User } from "../types";
 
 export async function fetchUsers(signal?: AbortSignal): Promise<User[]> {
     return (await axiosInstance.get<User[]>("/messages/users", { signal })).data;
 }
 
-export async function fetchConversations(signal?: AbortSignal): Promise<User[]> {
-    return (await axiosInstance.get<User[]>("/messages/conversations", { signal })).data;
+export async function fetchConversations(signal?: AbortSignal): Promise<ConversationSummary[]> {
+    return (await axiosInstance.get<ConversationSummary[]>("/messages/conversations", { signal })).data;
+}
+
+export async function markMessagesRead(peerId: string, upToMessageId: string): Promise<MessagesReadEvent> {
+    return (await axiosInstance.post<MessagesReadEvent>(`/messages/${peerId}/read`, { upToMessageId })).data;
 }
 
 export async function fetchMessages(peerUserId: string, signal?: AbortSignal): Promise<Message[]> {

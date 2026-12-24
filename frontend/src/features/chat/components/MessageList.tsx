@@ -3,6 +3,7 @@ import { getDateGroupKey } from "@/shared/lib/date";
 import type { UIMessage } from "../types";
 import { useScrollToBottom } from "../hooks/useScrollToBottom";
 import { useHistoryScrollAnchor } from "../hooks/useHistoryScrollAnchor";
+import { useMarkAsRead } from "../hooks/useMarkAsRead";
 import { MessageBubble } from "./MessageBubble";
 import { NoConversationPlaceholder } from "./NoConversationPlaceholder";
 import { MessageListSkeleton } from "./MessageListSkeleton";
@@ -21,7 +22,9 @@ interface MessageListProps {
 }
 
 export default function MessageList({ peerUserId, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder }: MessageListProps) {
-    const { scrollRef, onScroll } = useScrollToBottom(peerUserId, messages, !isLoading && !error);
+    const { scrollRef, onScroll, isNearBottom } = useScrollToBottom(peerUserId, messages, !isLoading && !error);
+    useMarkAsRead(peerUserId, isNearBottom, messages);
+    const lastReadId = [...messages].reverse().find((message) => message.kind === "confirmed" && message.role === "me" && message.readAt)?.id;
     const { captureAnchor, updateAnchorOnScroll } = useHistoryScrollAnchor(scrollRef, peerUserId, messages, isLoadingOlder);
     const handleScroll = (event: UIEvent<HTMLDivElement>) => {
         onScroll(event);
@@ -55,6 +58,7 @@ export default function MessageList({ peerUserId, messages, isLoading, error, on
                                 {group !== previousGroup && <MessageDateSeparator date={message.createdAt} />}
                                 <div data-history-message={message.id}>
                                     <MessageBubble message={message} peerUserId={peerUserId} />
+                                    {message.id === lastReadId && <p className="pr-2 text-right text-xs text-muted" title={message.readAt ?? undefined}>Read</p>}
                                 </div>
                             </Fragment>
                         );

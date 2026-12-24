@@ -1,13 +1,27 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchConversations } from "../api/chatApi";
+import { conversationRevision } from "../lib/messageCache";
 import { chatKeys } from "./queryKeys";
 import { useChatViewerId } from "./useChatViewerId";
 
 export function useConversationsQuery() {
     const viewerId = useChatViewerId();
+    const queryClient = useQueryClient();
+    const key = chatKeys.conversations(viewerId ?? "");
     return useQuery({
-        queryKey: chatKeys.conversations(viewerId ?? ""),
-        queryFn: ({ signal }) => fetchConversations(signal),
+        queryKey: key,
+        queryFn: async ({ signal }) => {
+            for (let attempt = 0; ; attempt++) {
+                const revision = conversationRevision(queryClient, viewerId!);
+                const summaries = await fetchConversations(signal);
+                if (revision === conversationRevision(queryClient, viewerId!)) return summaries;
+                if (attempt >= 2) {
+                    // The initial request may not be cancellable while it has no cached data.
+                    setTimeout(() => { void queryClient.invalidateQueries({ queryKey: key }); }, 0);
+                    return summaries;
+                }
+            }
+        },
         enabled: Boolean(viewerId),
     });
 }

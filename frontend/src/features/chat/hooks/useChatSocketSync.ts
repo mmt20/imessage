@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { Socket } from "socket.io-client";
-import { appendSocketMessage, bumpConversationToTop } from "../lib/messageCache";
+import { appendSocketMessage, applyReadEvent, bumpConversationToTop } from "../lib/messageCache";
 import { bufferSocketMessage } from "../lib/socketMessageBuffer";
 import { revokePreviewUrl } from "../lib/objectUrlRegistry";
-import type { ChatMessage, Message } from "../types";
+import type { ChatMessage, Message, MessagesReadEvent } from "../types";
 import { chatKeys } from "./queryKeys";
 
 export function useChatSocketSync(socket: Socket | null, viewerId: string | null) {
@@ -29,13 +29,16 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
                 // Preserve events received before the initial history request completes.
                 bufferSocketMessage(viewerId, peerId, message);
             }
-            bumpConversationToTop(queryClient, viewerId, peerId, message._id);
+            bumpConversationToTop(queryClient, viewerId, peerId, message);
         };
+        const onRead = (event: MessagesReadEvent) => applyReadEvent(queryClient, viewerId, event);
         const onReconnect = () => { void queryClient.invalidateQueries({ queryKey: chatKeys.all(viewerId) }); };
         socket.on("newMessage", onMessage);
+        socket.on("messagesRead", onRead);
         socket.io.on("reconnect", onReconnect);
         return () => {
             socket.off("newMessage", onMessage);
+            socket.off("messagesRead", onRead);
             socket.io.off("reconnect", onReconnect);
         };
     }, [socket, viewerId, queryClient]);
