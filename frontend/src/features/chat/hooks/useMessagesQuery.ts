@@ -6,6 +6,7 @@ import { chatKeys } from "./queryKeys";
 import { useChatViewerId } from "./useChatViewerId";
 import { appendSocketMessage, applyMessagesRead, mergeHistoryPage, reconcileMessages } from "../lib/messageCache";
 import { beginOlderReadBuffer, takeBufferedMessages, takeBufferedReadEvents } from "../lib/socketMessageBuffer";
+import { reconcileReactionUpdates } from "../lib/reactionCache";
 
 interface HistoryState {
     nextCursor: string | null;
@@ -40,12 +41,12 @@ export function useMessagesQuery(peerUserId?: string) {
                 (list, event) => applyMessagesRead(list, event), reconcileMessages(page.messages, withSocketMessages, startedAt),
             );
             const oldest = page.messages[0];
-            if (!keepOlder || !oldest) return reconciled;
+            if (!keepOlder || !oldest) return reconcileReactionUpdates(queryClient, viewerId!, reconciled);
             const older = existing.filter((item) => item.kind === "confirmed" &&
                 (Date.parse(item.message.createdAt ?? "") < Date.parse(oldest.createdAt ?? "") ||
                 (item.message.createdAt === oldest.createdAt && item.message._id < oldest._id)));
             const olderMessages = older.flatMap((item) => item.kind === "confirmed" ? [item.message] : []);
-            return mergeHistoryPage(reconciled, olderMessages);
+            return reconcileReactionUpdates(queryClient, viewerId!, mergeHistoryPage(reconciled, olderMessages));
         },
         enabled: Boolean(viewerId && peerUserId),
     });
@@ -59,7 +60,7 @@ export function useMessagesQuery(peerUserId?: string) {
             const meta = queryClient.getQueryData<HistoryState>(metaKey);
             if (!queryClient.getQueryState(key) || meta?.nextCursor !== cursor) return;
             queryClient.setQueryData<ChatMessage[]>(key, (list = []) => {
-                const merged = mergeHistoryPage(list, page.messages);
+                const merged = reconcileReactionUpdates(queryClient, viewer, mergeHistoryPage(list, page.messages));
                 return (readBuffer?.events ?? []).reduce((items, event) => applyMessagesRead(items, event), merged);
             });
             queryClient.setQueryData<HistoryState>(metaKey, { nextCursor: page.nextCursor, loadedOlder: true });

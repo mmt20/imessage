@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { chatKeys } from "../hooks/queryKeys";
 import { bufferOlderReadEvent, bufferReadEvent } from "./socketMessageBuffer";
+import { mergeReactionSnapshot } from "./reactionCache";
 
 const conversationRevisions = new WeakMap<QueryClient, Map<string, number>>();
 
@@ -122,7 +123,12 @@ export function applyReadEvent(queryClient: QueryClient, viewerId: string, event
 export function mergeHistoryPage(list: ChatMessage[], messages: Message[]): ChatMessage[] {
     const confirmed = new Map<string, ConfirmedChatMessage>();
     for (const message of messages) confirmed.set(message._id, toConfirmed(message));
-    for (const item of list) if (item.kind === "confirmed") confirmed.set(item.message._id, item);
+    for (const item of list) {
+        if (item.kind !== "confirmed") continue;
+        const pageMessage = confirmed.get(item.message._id)?.message;
+        confirmed.set(item.message._id, pageMessage
+            ? { ...item, message: mergeReactionSnapshot(item.message, pageMessage) } : item);
+    }
     return [
         ...Array.from(confirmed.values()).sort(compareConfirmed),
         ...list.filter((item): item is PendingChatMessage => item.kind === "pending"),
@@ -137,7 +143,8 @@ export function reconcileMessages(serverMessages: Message[], existing: ChatMessa
         .map((item) => [item.message._id, item.message]));
     const confirmed = [...serverMessages.map((message) => {
         const cached = existingById.get(message._id);
-        return toConfirmed(cached?.readAt && !message.readAt ? { ...message, readAt: cached.readAt } : message);
+        const merged = mergeReactionSnapshot(message, cached);
+        return toConfirmed(cached?.readAt && !merged.readAt ? { ...merged, readAt: cached.readAt } : merged);
     }), ...retained]
         .sort(compareConfirmed);
     const pending = existing.filter((item): item is PendingChatMessage => item.kind === "pending" &&

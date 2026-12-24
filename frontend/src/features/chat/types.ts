@@ -1,3 +1,8 @@
+export const ALLOWED_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"] as const;
+export type AllowedReaction = (typeof ALLOWED_REACTIONS)[number];
+export interface MessageReaction { userId: string; emoji: AllowedReaction }
+export interface ReactionUpdate { messageId: string; reactions: MessageReaction[]; reactionVersion: number }
+
 export interface User {
     _id: string;
     clerkId?: string;
@@ -17,6 +22,8 @@ export interface Message {
     image?: string;
     video?: string;
     readAt?: string | null;
+    reactions?: MessageReaction[];
+    reactionVersion?: number;
     createdAt?: string;
     updatedAt?: string;
 }
@@ -66,6 +73,8 @@ export interface UIMessage {
     time: string;
     createdAt?: string;
     readAt?: string | null;
+    reactions?: MessageReaction[];
+    reactionVersion?: number;
     imageUrl?: string;
     videoUrl?: string;
     kind: ChatMessage["kind"];

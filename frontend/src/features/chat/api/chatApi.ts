@@ -1,5 +1,5 @@
 import { axiosInstance } from "@/shared/lib/apiClient";
-import type { ConversationSummary, Message, MessagesReadEvent, User } from "../types";
+import type { AllowedReaction, ConversationSummary, Message, MessagesReadEvent, ReactionUpdate, User } from "../types";
 
 export async function fetchUsers(signal?: AbortSignal): Promise<User[]> {
     return (await axiosInstance.get<User[]>("/messages/users", { signal })).data;
@@ -11,6 +11,10 @@ export async function fetchConversations(signal?: AbortSignal): Promise<Conversa
 
 export async function markMessagesRead(peerId: string, upToMessageId: string): Promise<MessagesReadEvent> {
     return (await axiosInstance.post<MessagesReadEvent>(`/messages/${peerId}/read`, { upToMessageId })).data;
+}
+
+export async function setMessageReaction(messageId: string, emoji: AllowedReaction | null): Promise<ReactionUpdate> {
+    return (await axiosInstance.put<ReactionUpdate>(`/messages/${messageId}/reaction`, { emoji })).data;
 }
 
 export async function fetchMessages(peerUserId: string, signal?: AbortSignal): Promise<Message[]> {

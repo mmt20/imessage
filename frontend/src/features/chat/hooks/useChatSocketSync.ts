@@ -5,7 +5,8 @@ import { appendSocketMessage, applyReadEvent, bumpConversationToTop } from "../l
 import { bufferSocketMessage } from "../lib/socketMessageBuffer";
 import { revokePreviewUrl } from "../lib/objectUrlRegistry";
 import { useTypingStore } from "../store/useTypingStore";
-import type { ChatMessage, Message, MessagesReadEvent } from "../types";
+import { applyReactionUpdate, reconcileReactionUpdates } from "../lib/reactionCache";
+import type { ChatMessage, Message, MessagesReadEvent, ReactionUpdate } from "../types";
 import { chatKeys } from "./queryKeys";
 
 export function useChatSocketSync(socket: Socket | null, viewerId: string | null) {
@@ -21,7 +22,8 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
             if (existing) {
                 const matchedPending = isOwn && message.clientMessageId && existing.some((item) =>
                     item.kind === "pending" && item.clientId === message.clientMessageId);
-                queryClient.setQueryData<ChatMessage[]>(key, (list = []) => appendSocketMessage(list, message, Date.now()));
+                queryClient.setQueryData<ChatMessage[]>(key, (list = []) =>
+                    reconcileReactionUpdates(queryClient, viewerId, appendSocketMessage(list, message, Date.now())));
                 if (matchedPending && message.clientMessageId) {
                     const clientId = message.clientMessageId;
                     requestAnimationFrame(() => revokePreviewUrl(clientId));
@@ -33,6 +35,7 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
             bumpConversationToTop(queryClient, viewerId, peerId, message);
         };
         const onRead = (event: MessagesReadEvent) => applyReadEvent(queryClient, viewerId, event);
+        const onReaction = (event: ReactionUpdate) => applyReactionUpdate(queryClient, viewerId, event);
         const timers = new Map<string, ReturnType<typeof setTimeout>>();
         const clearTyping = () => {
             for (const timer of timers.values()) clearTimeout(timer);
@@ -57,6 +60,7 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
         const onReconnect = () => { void queryClient.invalidateQueries({ queryKey: chatKeys.all(viewerId) }); };
         socket.on("newMessage", onMessage);
         socket.on("messagesRead", onRead);
+        socket.on("messageReaction", onReaction);
         socket.on("typing:start", onTypingStart);
         socket.on("typing:stop", onTypingStop);
         socket.on("disconnect", clearTyping);
@@ -64,6 +68,7 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
         return () => {
             socket.off("newMessage", onMessage);
             socket.off("messagesRead", onRead);
+            socket.off("messageReaction", onReaction);
             socket.off("typing:start", onTypingStart);
             socket.off("typing:stop", onTypingStop);
             socket.off("disconnect", clearTyping);

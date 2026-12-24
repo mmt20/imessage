@@ -1,0 +1,42 @@
+import type { Request, Response } from "express";
+import mongoose from "mongoose";
+import Message, { ALLOWED_REACTIONS, type AllowedReaction } from "../models/message.model.js";
+import { emitToUser } from "../lib/socket.js";
+
+export async function setMessageReaction(req: Request, res: Response) {
+    try {
+        const { id } = req.params;
+        const emoji: unknown = req.body?.emoji;
+        if (typeof id !== "string" || !mongoose.isValidObjectId(id) ||
+            (emoji !== null && (typeof emoji !== "string" || !ALLOWED_REACTIONS.includes(emoji as AllowedReaction)))) {
+            return res.status(400).json({ message: "Invalid message or reaction" });
+        }
+        const userId = new mongoose.Types.ObjectId(String(req.user?._id));
+        const others = {
+            $filter: { input: { $ifNull: ["$reactions", []] }, as: "reaction", cond: { $ne: ["$$reaction.userId", userId] } },
+        };
+        const updated = await Message.findOneAndUpdate(
+            { _id: id, $or: [{ senderId: userId }, { receiverId: userId }] },
+            [{ $set: {
+                reactions: emoji === null ? others : { $concatArrays: [others, [{ userId, emoji }]] },
+                reactionVersion: { $add: [{ $ifNull: ["$reactionVersion", 0] }, 1] },
+            } }],
+            { new: true, updatePipeline: true },
+        );
+        if (!updated) {
+            const exists = await Message.exists({ _id: id });
+            return res.status(exists ? 403 : 404).json({ message: exists ? "Forbidden" : "Message not found" });
+        }
+        const result = {
+            messageId: String(updated._id),
+            reactions: updated.reactions,
+            reactionVersion: updated.reactionVersion ?? 0,
+        };
+        emitToUser(String(updated.senderId), "messageReaction", result);
+        emitToUser(String(updated.receiverId), "messageReaction", result);
+        return res.status(200).json(result);
+    } catch (error) {
+        console.error("Error in setMessageReaction:", error);
+        return res.status(500).json({ message: "Internal server error" });
+    }
+}

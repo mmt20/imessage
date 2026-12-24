@@ -11,6 +11,7 @@ import { getPreviewUrl, registerPreviewUrl, revokePreviewUrl } from "../lib/obje
 import { useChatUIStore } from "../store/useChatUIStore";
 import type { ChatMessage, Message, PendingChatMessage } from "../types";
 import { chatKeys } from "./queryKeys";
+import { reconcileReactionUpdates } from "../lib/reactionCache";
 
 export interface SendMessageVariables {
     viewerId: string;
@@ -89,7 +90,8 @@ export function useSendMessageMutation() {
                 const key = chatKeys.messages(variables.viewerId, variables.peerUserId);
                 if (queryClient.getQueryState(key)) {
                     queryClient.setQueryData<ChatMessage[]>(key, (list = []) =>
-                        confirmPendingMessage(list, context.clientId, message, Date.now()));
+                        reconcileReactionUpdates(queryClient, variables.viewerId,
+                            confirmPendingMessage(list, context.clientId, message, Date.now())));
                 }
                 bumpConversationToTop(queryClient, variables.viewerId, variables.peerUserId, message);
             }
