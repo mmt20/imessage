@@ -1,0 +1,34 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import type { Socket } from "socket.io-client";
+import { appendSocketMessage, bumpConversationToTop } from "../lib/messageCache";
+import { bufferSocketMessage } from "../lib/socketMessageBuffer";
+import type { ChatMessage, Message } from "../types";
+import { chatKeys } from "./queryKeys";
+
+export function useChatSocketSync(socket: Socket | null, viewerId: string | null) {
+    const queryClient = useQueryClient();
+    useEffect(() => {
+        if (!socket || !viewerId) return;
+        const onMessage = (message: Message) => {
+            if (String(message.receiverId) !== viewerId) return;
+            const peerId = String(message.senderId);
+            const key = chatKeys.messages(viewerId, peerId);
+            const existing = queryClient.getQueryData<ChatMessage[]>(key);
+            if (existing) {
+                queryClient.setQueryData<ChatMessage[]>(key, (list = []) => appendSocketMessage(list, message, Date.now()));
+            } else if (queryClient.getQueryState(key)?.fetchStatus === "fetching") {
+                // Preserve events received before the initial history request completes.
+                bufferSocketMessage(viewerId, peerId, message);
+            }
+            bumpConversationToTop(queryClient, viewerId, peerId);
+        };
+        const onReconnect = () => { void queryClient.invalidateQueries({ queryKey: chatKeys.all(viewerId) }); };
+        socket.on("newMessage", onMessage);
+        socket.io.on("reconnect", onReconnect);
+        return () => {
+            socket.off("newMessage", onMessage);
+            socket.io.off("reconnect", onReconnect);
+        };
+    }, [socket, viewerId, queryClient]);
+}

@@ -33,7 +33,7 @@ export default function ChatPage() {
                             onRetry={() => { void messagesQuery.refetch(); }}
                         />
                     )}
-                    {activeConversation && <ChatComposer />}
+                    {activeConversation && <ChatComposer peerUserId={activeConversation.id} />}
                 </div>
             </div>
         </div>

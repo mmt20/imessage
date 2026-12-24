@@ -1,16 +1,17 @@
 import { withTransform } from "@/shared/lib/imagekit";
 import { MessageVideo } from "./MessageVideo";
 import type { UIMessage } from "../types";
+import { FailedMessageActions } from "./FailedMessageActions";
 
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 
-export function MessageBubble({ message }: { message: UIMessage }) {
+export function MessageBubble({ message, peerUserId }: { message: UIMessage; peerUserId: string }) {
     const isOwnMessage = message.role === "me";
 
     return (
         <div className={`flex w-full ${isOwnMessage ? "justify-end" : "justify-start"}`}>
             <div
-                className={`max-w-[min(90%,28rem)] rounded-2xl px-3 py-2 text-[15px] leading-snug sm:max-w-[min(75%,28rem)] sm:px-3.5 ${
+                className={`max-w-[min(90%,28rem)] rounded-2xl px-3 py-2 text-[15px] leading-snug sm:max-w-[min(75%,28rem)] sm:px-3.5 ${message.status === "sending" ? "opacity-70" : ""} ${
                     isOwnMessage ? "rounded-br-md bg-accent text-accent-foreground" : "rounded-bl-md bg-surface"
                 }`}
             >
@@ -28,8 +29,11 @@ export function MessageBubble({ message }: { message: UIMessage }) {
                         isOwnMessage ? "text-accent-foreground/75" : "text-muted"
                     }`}
                 >
-                    {message.time}
+                    {message.status === "sending" ? "Sending..." : message.status === "failed" ? "Not sent" : message.time}
                 </p>
+                {message.kind === "pending" && message.status === "failed" && (
+                    <FailedMessageActions message={message} peerUserId={peerUserId} />
+                )}
             </div>
         </div>
     );

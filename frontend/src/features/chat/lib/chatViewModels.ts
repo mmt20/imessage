@@ -27,6 +27,7 @@ export function toUIMessage(message: ChatMessage, viewerId?: string): UIMessage 
             kind: "pending",
             status: message.status,
             clientId: message.clientId,
+            retryPayload: message.retryPayload,
         };
     }
     const dto = message.message;

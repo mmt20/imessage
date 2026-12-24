@@ -53,6 +53,7 @@ export interface UIMessage {
     kind: ChatMessage["kind"];
     status?: PendingChatMessage["status"];
     clientId?: string;
+    retryPayload?: PendingChatMessage["retryPayload"];
 }
 
 export interface Peer {
