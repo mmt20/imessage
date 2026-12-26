@@ -1,14 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CopyIcon, EllipsisIcon, PencilIcon, ReplyIcon } from "lucide-react";
+import { CopyIcon, EllipsisIcon, PencilIcon, ReplyIcon, Trash2Icon } from "lucide-react";
 import { toast } from "react-hot-toast";
 
-export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit }: {
+export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit, onDelete, unsent = false }: {
     text: string;
     onReply: () => void;
     own: boolean;
     editDeadline?: number;
     onEdit?: () => void;
+    onDelete?: () => void;
+    unsent?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [openedAt, setOpenedAt] = useState(0);
@@ -58,32 +60,24 @@ export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit }:
         try { await navigator.clipboard.writeText(text); toast.success("Text copied"); }
         catch { toast.error("Could not copy text"); }
     };
-    const canEdit = Boolean(onEdit && editDeadline && openedAt < editDeadline);
-    const hasDesktopMenuAction = Boolean(text.trim() || (onEdit && editDeadline));
+    const canEdit = !unsent && Boolean(onEdit && editDeadline && openedAt < editDeadline);
     const controlClass = "flex size-8 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface hover:text-accent focus-visible:outline-2 focus-visible:outline-accent";
     const hoverClass = "[@media(hover:hover)_and_(min-width:1024px)]:opacity-0 [@media(hover:hover)_and_(min-width:1024px)]:group-hover:opacity-100 group-focus-within:opacity-100";
     return <>
-        <button type="button" aria-label="Reply to message" onClick={onReply}
-            className={`${controlClass} hidden lg:[@media(hover:hover)]:flex ${hoverClass}`}><ReplyIcon className="size-4" aria-hidden /></button>
+        {!unsent && (
+            <button type="button" aria-label="Reply to message" onClick={onReply}
+                className={`${controlClass} hidden lg:[@media(hover:hover)]:flex ${hoverClass}`}><ReplyIcon className="size-4" aria-hidden /></button>
+        )}
         <button ref={trigger} type="button" aria-label="More message actions" aria-haspopup="menu" aria-expanded={open}
-            className={`${controlClass} ${open ? "bg-surface text-accent" : hoverClass} ${!hasDesktopMenuAction ? "lg:[@media(hover:hover)]:hidden" : ""}`}
+            className={`${controlClass} ${open ? "bg-surface text-accent" : hoverClass}`}
             onClick={() => {
-                if (!open) {
-                    const now = Date.now();
-                    const canEditNow = Boolean(onEdit && editDeadline && now < editDeadline);
-                    const isDesktopHover = window.matchMedia("(hover: hover) and (min-width: 1024px)").matches;
-                    if (isDesktopHover && !text.trim() && !canEditNow) {
-                        toast("No actions available for this message");
-                        return;
-                    }
-                    setOpenedAt(now);
-                }
+                if (!open) setOpenedAt(Date.now());
                 setOpen(!open);
             }}>
             <EllipsisIcon className="size-5" aria-hidden />
         </button>
         {open && createPortal(<div ref={panel} role="menu" aria-label="Message actions"
-            className="invisible fixed z-50 min-w-36 rounded-xl border border-border bg-background p-1 shadow-lg motion-safe:animate-[chat-control-in_160ms_ease-out]"
+            className="invisible fixed z-50 min-w-40 rounded-xl border border-border bg-background p-1 shadow-lg motion-safe:animate-[chat-control-in_160ms_ease-out]"
             onKeyDown={(event) => {
                 if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
                 if (event.key === "Tab") close(true);
@@ -97,12 +91,16 @@ export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit }:
                     buttons[next]?.focus();
                 }
             }}>
-            <button type="button" role="menuitem" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface focus-visible:bg-surface focus-visible:outline-accent lg:[@media(hover:hover)]:hidden"
-                onClick={() => { close(); onReply(); }}><ReplyIcon className="size-4" aria-hidden /> Reply</button>
+            {!unsent && (
+                <button type="button" role="menuitem" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface focus-visible:bg-surface focus-visible:outline-accent lg:[@media(hover:hover)]:hidden"
+                    onClick={() => { close(); onReply(); }}><ReplyIcon className="size-4" aria-hidden /> Reply</button>
+            )}
             {canEdit && <button type="button" role="menuitem" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface focus-visible:bg-surface focus-visible:outline-accent"
                 onClick={() => { close(); onEdit?.(); }}><PencilIcon className="size-4" aria-hidden /> Edit</button>}
-            {text.trim() && <button type="button" role="menuitem" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface focus-visible:bg-surface focus-visible:outline-accent"
+            {!unsent && text.trim() && <button type="button" role="menuitem" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface focus-visible:bg-surface focus-visible:outline-accent"
                 onClick={() => { void copy(); }}><CopyIcon className="size-4" aria-hidden /> Copy text</button>}
+            {onDelete && <button type="button" role="menuitem" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-danger hover:bg-surface focus-visible:bg-surface focus-visible:outline-accent"
+                onClick={() => { close(true); onDelete(); }}><Trash2Icon className="size-4" aria-hidden /> {unsent ? "Delete for me" : "Delete"}</button>}
         </div>, document.body)}
     </>;
 }

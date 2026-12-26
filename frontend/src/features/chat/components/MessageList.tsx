@@ -9,6 +9,7 @@ import { useChatViewerId } from "../hooks/useChatViewerId";
 import { useIsUserTyping } from "../store/useTypingStore";
 import { useChatUIStore } from "../store/useChatUIStore";
 import { MessageBubble } from "./MessageBubble";
+import { DeleteMessageModal, type DeleteMessageTarget } from "./DeleteMessageModal";
 import { NoConversationPlaceholder } from "./NoConversationPlaceholder";
 import { MessageListSkeleton } from "./MessageListSkeleton";
 import { MessageDateSeparator } from "./MessageDateSeparator";
@@ -40,6 +41,7 @@ export default function MessageList({ peerUserId, peerName, peer, sendRevision, 
     const viewerId = useChatViewerId();
     const navigation = useRef<AbortController | null>(null);
     const [target, setTarget] = useState<{ id: string } | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<DeleteMessageTarget | null>(null);
     const [unread, setUnread] = useState<{ locked: boolean; id: string | null; sendRevision: number }>(
         () => ({ locked: false, id: null, sendRevision }),
     );
@@ -80,6 +82,12 @@ export default function MessageList({ peerUserId, peerName, peer, sendRevision, 
         }
     };
     const confirmedById = new Map(messages.filter((message) => message.kind === "confirmed").map((message) => [message.id, message]));
+    const liveDeleteMessage = deleteTarget ? confirmedById.get(deleteTarget.messageId) : undefined;
+    const activeDeleteTarget: DeleteMessageTarget | null = !deleteTarget || !liveDeleteMessage
+        ? null
+        : liveDeleteMessage.unsentAt
+            ? { ...deleteTarget, canUnsend: false, unsent: true }
+            : deleteTarget;
     const groups = computeMessageGroups(messages, unread.id);
     useMarkAsRead(peerUserId, isNearBottom, messages);
     const lastReadId = [...messages].reverse().find((message) => message.kind === "confirmed" && message.role === "me" && message.readAt)?.id;
@@ -127,6 +135,7 @@ export default function MessageList({ peerUserId, peerName, peer, sendRevision, 
                                     <MessageBubble message={resolved} group={groups[index]} peerUserId={peerUserId} peerName={peerName} viewerId={viewerId}
                                         onReply={(reply) => useChatUIStore.getState().setReplyTarget(peerUserId, reply)}
                                         onEdit={(target) => useChatUIStore.getState().setEditingTarget(peerUserId, target)}
+                                        onDelete={(item) => setDeleteTarget(item)}
                                         onNavigate={(id) => { void navigateToMessage(id); }} />
                                     {message.id === lastReadId && <p className="pr-2 text-right text-xs text-muted" title={message.readAt ?? undefined}>Read</p>}
                                 </div>
@@ -139,6 +148,11 @@ export default function MessageList({ peerUserId, peerName, peer, sendRevision, 
                 {!isNearBottom && <JumpToBottomButton count={unseenCount} onClick={scrollToBottom} />}
                 </>
             )}
+            <DeleteMessageModal
+                target={activeDeleteTarget}
+                onClose={() => setDeleteTarget(null)}
+                onExpireUnsend={() => setDeleteTarget((current) => current ? { ...current, canUnsend: false } : null)}
+            />
         </div>
     );
 }

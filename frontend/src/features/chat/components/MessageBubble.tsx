@@ -8,16 +8,18 @@ import { ImageLightbox } from "./ImageLightbox";
 import { getPreviewUrl } from "../lib/objectUrlRegistry";
 import { MessageActionsMenu } from "./MessageActionsMenu";
 import { ReplyQuote } from "./ReplyQuote";
+import type { DeleteMessageTarget } from "./DeleteMessageModal";
 import type { MessageGroupMeta } from "../lib/messageGrouping";
 import type { EditingTarget } from "../store/useChatUIStore";
 
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
-export function MessageBubble({ message, group, peerUserId, peerName, viewerId, onReply, onEdit, onNavigate }: {
+export function MessageBubble({ message, group, peerUserId, peerName, viewerId, onReply, onEdit, onDelete, onNavigate }: {
     message: UIMessage; group: MessageGroupMeta; peerUserId: string; peerName: string; viewerId?: string;
     onReply: (reply: ReplyPreview) => void;
     onEdit: (target: EditingTarget) => void;
+    onDelete: (target: DeleteMessageTarget) => void;
     onNavigate: (id: string) => void;
 }) {
     const isOwnMessage = message.role === "me";
@@ -90,6 +92,11 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
                         originalText: message.text,
                         hasMedia: Boolean(message.imageUrl || message.videoUrl),
                     })}
+                    onDelete={() => onDelete({
+                        messageId: message.id,
+                        canUnsend: Boolean(editDeadline && Date.now() < editDeadline),
+                        unsent: false,
+                    })}
                     onReply={() => {
                         if (message.senderId) onReply({
                             messageId: message.id, senderId: message.senderId, text: message.text,
@@ -100,7 +107,18 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
                 <ReactionControls messageId={message.id} viewerId={viewerId} reactions={message.reactions ?? []} own={isOwnMessage} hasMedia={Boolean(message.imageUrl || message.videoUrl)}>
                     {bubble}
                 </ReactionControls>
-            </div> : <div className="max-w-[min(90%,28rem)] sm:max-w-[min(75%,28rem)]">{bubble}</div>}
+            </div> : message.kind === "confirmed" && message.unsentAt ? (
+                <div className={`flex max-w-full items-center gap-1 ${isOwnMessage ? "flex-row" : "flex-row-reverse"}`}>
+                    <MessageActionsMenu
+                        text=""
+                        own={isOwnMessage}
+                        unsent
+                        onReply={() => {}}
+                        onDelete={() => onDelete({ messageId: message.id, canUnsend: false, unsent: true })}
+                    />
+                    <div className="max-w-[min(90%,28rem)] sm:max-w-[min(75%,28rem)]">{bubble}</div>
+                </div>
+            ) : <div className="max-w-[min(90%,28rem)] sm:max-w-[min(75%,28rem)]">{bubble}</div>}
         </div>
     );
 }

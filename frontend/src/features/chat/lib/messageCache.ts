@@ -2,15 +2,41 @@ import type { QueryClient } from "@tanstack/react-query";
 import { chatKeys } from "../hooks/queryKeys";
 import { bufferOlderReadEvent, bufferReadEvent } from "./socketMessageBuffer";
 import { mergeReactionSnapshot } from "./reactionCache";
-import { mergeMessageMutationSnapshot, recordMessageEdit } from "./messageMutationCache";
+import { mergeMessageMutationSnapshot, recordMessageDeletedForViewer, recordMessageEdit, recordMessageUnsent } from "./messageMutationCache";
+import { useChatUIStore } from "../store/useChatUIStore";
+import { reactionKey, useReactionStore } from "../store/useReactionStore";
 import type {
-    ChatMessage, ConfirmedChatMessage, ConversationSummary, Message, MessageEditedEvent, MessagesReadEvent, PendingChatMessage, User,
+    ChatMessage, ConfirmedChatMessage, ConversationSummary, Message, MessageDeletedForMeEvent,
+    MessageEditedEvent, MessageUnsentEvent, MessagesReadEvent, PendingChatMessage, User,
 } from "../types";
 
 export function applyMessageEdited(client: QueryClient, viewerId: string, event: MessageEditedEvent) {
     if (event.senderId !== viewerId && event.receiverId !== viewerId) return;
     noteConversationChange(client, viewerId);
     recordMessageEdit(client, viewerId, event);
+}
+
+function clearComposerTargetsForMessage(peerId: string, messageId: string) {
+    const ui = useChatUIStore.getState();
+    if (ui.editingTargets[peerId]?.messageId === messageId) ui.clearEditingTarget(peerId);
+    if (ui.replyTargets[peerId]?.messageId === messageId) ui.setReplyTarget(peerId, null);
+}
+
+export function applyMessageUnsent(client: QueryClient, viewerId: string, event: MessageUnsentEvent) {
+    if (event.senderId !== viewerId && event.receiverId !== viewerId) return;
+    const peerId = event.senderId === viewerId ? event.receiverId : event.senderId;
+    noteConversationChange(client, viewerId);
+    recordMessageUnsent(client, viewerId, event);
+    useReactionStore.getState().clearOverlay(reactionKey(viewerId, event.messageId));
+    clearComposerTargetsForMessage(peerId, event.messageId);
+    void client.invalidateQueries({ queryKey: chatKeys.conversations(viewerId) });
+}
+
+export function applyMessageDeletedForMe(client: QueryClient, viewerId: string, event: MessageDeletedForMeEvent) {
+    noteConversationChange(client, viewerId);
+    recordMessageDeletedForViewer(client, viewerId, event.messageId);
+    useReactionStore.getState().clearOverlay(reactionKey(viewerId, event.messageId));
+    clearComposerTargetsForMessage(event.peerId, event.messageId);
 }
 
 const conversationRevisions = new WeakMap<QueryClient, Map<string, number>>();

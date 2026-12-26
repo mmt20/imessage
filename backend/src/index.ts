@@ -5,7 +5,8 @@ import { connectDB } from "./lib/db.js";
 import { clerkMiddleware } from "@clerk/express";
 import fs from "fs";
 import path from "path";
-import job from "./lib/cron.js";
+import job, { mediaCleanupJob } from "./lib/cron.js";
+import { sweepPendingMediaDeletions } from "./lib/mediaCleanup.js";
 
 import clerkWebhook from "./webhooks/clerk.webhook.js";
 import authRoutes from "./routes/auth.routes.js";
@@ -54,6 +55,8 @@ async function startServer() {
     server.listen(PORT, () => {
         console.log(`Server is up and running on port ${PORT}`);
 
+        void sweepPendingMediaDeletions();
+        mediaCleanupJob.start();
         if (process.env.NODE_ENV === "production") job.start();
     });
 }

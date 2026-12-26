@@ -1,6 +1,8 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import Message from "../models/message.model.js";
+import MediaAsset from "../models/mediaAsset.model.js";
+import { attemptDeleteMediaAsset } from "../lib/mediaCleanup.js";
 import { EDIT_UNSEND_WINDOW_MS, isWithinManagementWindow } from "../lib/messageManagement.js";
 import { emitToUser } from "../lib/socket.js";
 
@@ -56,6 +58,133 @@ export async function editMessage(req: Request, res: Response) {
         return res.json(result);
     } catch (error) {
         console.error("Error in editMessage:", error);
+        return res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+export async function unsendMessage(req: Request, res: Response) {
+    try {
+        const { messageId } = req.params;
+        if (typeof messageId !== "string" || !mongoose.isValidObjectId(messageId)) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid message ID" });
+        }
+        const viewerId = String(req.user?._id);
+        const session = await mongoose.startSession();
+        let txResult: {
+            before: InstanceType<typeof Message> | null;
+            unsentAt: Date;
+            editVersion: number;
+            pendingDeleteFileId: string | null;
+        };
+        try {
+            txResult = await session.withTransaction(async () => {
+                const now = new Date();
+                const cutoff = new Date(now.getTime() - EDIT_UNSEND_WINDOW_MS);
+                const before = await Message.findOneAndUpdate(
+                    { _id: messageId, senderId: viewerId, unsentAt: null, deletedFor: { $ne: viewerId }, createdAt: { $gte: cutoff } },
+                    {
+                        $set: { unsentAt: now, editedAt: null, text: "", reactions: [] },
+                        $unset: { image: "", video: "", mediaFileId: "", replyToMessageId: "" },
+                        $inc: { editVersion: 1, lockVersion: 1 },
+                    },
+                    { session, returnDocument: "before" },
+                ).select("+mediaFileId");
+                if (!before) {
+                    return { before: null, unsentAt: now, editVersion: 0, pendingDeleteFileId: null };
+                }
+                const fileId = before.get("mediaFileId") as string | undefined;
+                let pendingDeleteFileId: string | null = null;
+                if (fileId) {
+                    const updatedAsset = await MediaAsset.findOneAndUpdate(
+                        { fileId, status: "active" },
+                        [{
+                            $set: {
+                                refCount: { $max: [0, { $subtract: ["$refCount", 1] }] },
+                                status: {
+                                    $cond: [{ $lte: [{ $subtract: ["$refCount", 1] }, 0] }, "pending_delete", "active"],
+                                },
+                                nextRetryAt: {
+                                    $cond: [{ $lte: [{ $subtract: ["$refCount", 1] }, 0] }, now, null],
+                                },
+                            },
+                        }],
+                        { session, returnDocument: "after", updatePipeline: true },
+                    );
+                    if (updatedAsset?.status === "pending_delete") pendingDeleteFileId = fileId;
+                }
+                return {
+                    before,
+                    unsentAt: now,
+                    editVersion: Number(before.editVersion ?? 0) + 1,
+                    pendingDeleteFileId,
+                };
+            });
+        } finally {
+            await session.endSession();
+        }
+
+        if (txResult.before) {
+            if (txResult.pendingDeleteFileId) {
+                void attemptDeleteMediaAsset(txResult.pendingDeleteFileId);
+            }
+            const result = {
+                messageId: String(txResult.before._id),
+                senderId: String(txResult.before.senderId),
+                receiverId: String(txResult.before.receiverId),
+                unsentAt: txResult.unsentAt.toISOString(),
+                editVersion: txResult.editVersion,
+            };
+            emitToUser(result.senderId, "messageUnsent", result);
+            emitToUser(result.receiverId, "messageUnsent", result);
+            return res.status(200).json(result);
+        }
+
+        const existing = await Message.findById(messageId).select("senderId receiverId unsentAt editVersion createdAt +deletedFor");
+        if (!existing) return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
+        if (String(existing.senderId) !== viewerId) {
+            return res.status(403).json({ code: "FORBIDDEN", message: "Cannot unsend this message" });
+        }
+        if (existing.deletedFor?.some((id) => String(id) === viewerId)) {
+            return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
+        }
+        if (existing.unsentAt instanceof Date) {
+            return res.status(200).json({
+                messageId: String(existing._id),
+                senderId: String(existing.senderId),
+                receiverId: String(existing.receiverId),
+                unsentAt: existing.unsentAt.toISOString(),
+                editVersion: Number(existing.editVersion ?? 0),
+            });
+        }
+        return res.status(403).json({ code: "WINDOW_EXPIRED", message: "Messages can only be unsent within 15 minutes" });
+    } catch (error) {
+        console.error("Error in unsendMessage:", error);
+        return res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+export async function deleteMessageForMe(req: Request, res: Response) {
+    try {
+        const { messageId } = req.params;
+        if (typeof messageId !== "string" || !mongoose.isValidObjectId(messageId)) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid message ID" });
+        }
+        const viewerId = req.user?._id;
+        const existing = await Message.findById(messageId).select("senderId receiverId");
+        if (!existing) return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
+        const viewerIdStr = String(viewerId);
+        const senderIdStr = String(existing.senderId);
+        const receiverIdStr = String(existing.receiverId);
+        if (senderIdStr !== viewerIdStr && receiverIdStr !== viewerIdStr) {
+            return res.status(403).json({ code: "FORBIDDEN", message: "Cannot delete this message" });
+        }
+        const peerId = senderIdStr === viewerIdStr ? receiverIdStr : senderIdStr;
+        await Message.updateOne({ _id: messageId }, { $addToSet: { deletedFor: viewerId } });
+        const result = { messageId: String(existing._id), peerId };
+        emitToUser(viewerIdStr, "messageDeletedForMe", result);
+        return res.status(200).json(result);
+    } catch (error) {
+        console.error("Error in deleteMessageForMe:", error);
         return res.status(500).json({ message: "Internal server error" });
     }
 }

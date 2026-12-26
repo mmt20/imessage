@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { Socket } from "socket.io-client";
-import { appendSocketMessage, applyMessageEdited, applyReadEvent, bumpConversationToTop } from "../lib/messageCache";
+import { appendSocketMessage, applyMessageDeletedForMe, applyMessageEdited, applyMessageUnsent, applyReadEvent, bumpConversationToTop } from "../lib/messageCache";
 import { bufferSocketMessage } from "../lib/socketMessageBuffer";
 import { revokePreviewUrl } from "../lib/objectUrlRegistry";
 import { useTypingStore } from "../store/useTypingStore";
 import { applyReactionUpdate, reconcileReactionUpdates } from "../lib/reactionCache";
-import type { ChatMessage, Message, MessageEditedEvent, MessagesReadEvent, ReactionUpdate } from "../types";
+import type { ChatMessage, Message, MessageDeletedForMeEvent, MessageEditedEvent, MessageUnsentEvent, MessagesReadEvent, ReactionUpdate } from "../types";
 import { chatKeys } from "./queryKeys";
 import { useChatUIStore } from "../store/useChatUIStore";
 import { playIncomingSound } from "../lib/incomingSound";
@@ -50,6 +50,8 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
         const onRead = (event: MessagesReadEvent) => applyReadEvent(queryClient, viewerId, event);
         const onReaction = (event: ReactionUpdate) => applyReactionUpdate(queryClient, viewerId, event);
         const onEdited = (event: MessageEditedEvent) => applyMessageEdited(queryClient, viewerId, event);
+        const onUnsent = (event: MessageUnsentEvent) => applyMessageUnsent(queryClient, viewerId, event);
+        const onDeletedForMe = (event: MessageDeletedForMeEvent) => applyMessageDeletedForMe(queryClient, viewerId, event);
         const timers = new Map<string, ReturnType<typeof setTimeout>>();
         const clearTyping = () => {
             for (const timer of timers.values()) clearTimeout(timer);
@@ -76,6 +78,8 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
         socket.on("messagesRead", onRead);
         socket.on("messageReaction", onReaction);
         socket.on("messageEdited", onEdited);
+        socket.on("messageUnsent", onUnsent);
+        socket.on("messageDeletedForMe", onDeletedForMe);
         socket.on("typing:start", onTypingStart);
         socket.on("typing:stop", onTypingStop);
         socket.on("disconnect", clearTyping);
@@ -85,6 +89,8 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
             socket.off("messagesRead", onRead);
             socket.off("messageReaction", onReaction);
             socket.off("messageEdited", onEdited);
+            socket.off("messageUnsent", onUnsent);
+            socket.off("messageDeletedForMe", onDeletedForMe);
             socket.off("typing:start", onTypingStart);
             socket.off("typing:stop", onTypingStop);
             socket.off("disconnect", clearTyping);
