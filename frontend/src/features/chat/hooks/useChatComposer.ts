@@ -5,6 +5,7 @@ import { useChatUIStore } from "../store/useChatUIStore";
 import { useChatViewerId } from "./useChatViewerId";
 import { useKeyboardSound } from "./useKeyboardSound";
 import { useSendMessageMutation } from "./useSendMessageMutation";
+import { useEditMessageMutation } from "./useEditMessageMutation";
 import { useTypingEmitter } from "./useTypingEmitter";
 
 export interface StagedAttachment {
@@ -21,16 +22,26 @@ export function validateAttachmentFile(file: File): string | null {
 
 export function useChatComposer(peerUserId: string) {
     const viewerId = useChatViewerId();
-    const text = useChatUIStore((state) => state.drafts[peerUserId] ?? "");
+    const draft = useChatUIStore((state) => state.drafts[peerUserId] ?? "");
+    const editing = useChatUIStore((state) => state.editingTargets[peerUserId]);
+    const setEditingText = useChatUIStore((state) => state.setEditingText);
+    const clearEditingTarget = useChatUIStore((state) => state.clearEditingTarget);
+    const text = editing?.text ?? draft;
     const setDraft = useChatUIStore((state) => state.setDraft);
     const replyTo = useChatUIStore((state) => state.replyTargets[peerUserId]);
     const setReplyTarget = useChatUIStore((state) => state.setReplyTarget);
     const isSoundEnabled = useChatUIStore((state) => state.isSoundEnabled);
     const { playRandomKeyStrokeSound } = useKeyboardSound();
     const { mutate } = useSendMessageMutation();
-    const typing = useTypingEmitter(peerUserId);
+    const edit = useEditMessageMutation();
+    const { edit: editTyping, stop: stopTyping } = useTypingEmitter(peerUserId);
+    const isEditing = Boolean(editing);
     const [staged, setStaged] = useState<StagedAttachment | null>(null);
     const stagedRef = useRef<StagedAttachment | null>(null);
+
+    useEffect(() => {
+        if (isEditing) stopTyping();
+    }, [isEditing, stopTyping]);
 
     useEffect(() => () => {
         if (stagedRef.current) URL.revokeObjectURL(stagedRef.current.previewUrl);
@@ -43,6 +54,7 @@ export function useChatComposer(peerUserId: string) {
         setStaged(null);
     };
     const stageAttachment = (file: File) => {
+        if (editing) return;
         const error = validateAttachmentFile(file);
         if (error) {
             toast.error(error);
@@ -58,12 +70,26 @@ export function useChatComposer(peerUserId: string) {
     };
 
     const updateText = (value: string) => {
-        setDraft(peerUserId, value);
-        typing.edit(value);
+        if (editing) setEditingText(peerUserId, value);
+        else {
+            setDraft(peerUserId, value);
+            editTyping(value);
+        }
         if (isSoundEnabled) playRandomKeyStrokeSound();
     };
     const send = () => {
-        typing.stop();
+        stopTyping();
+        if (editing) {
+            const trimmed = text.trim();
+            if (trimmed === editing.originalText.trim()) {
+                clearEditingTarget(peerUserId);
+                return false;
+            }
+            if (viewerId && !edit.isPending && (trimmed || editing.hasMedia)) {
+                edit.mutate({ viewerId, peerUserId, messageId: editing.messageId, text: trimmed });
+            }
+            return false;
+        }
         const attachment = stagedRef.current;
         if (!viewerId || (!text.trim() && !attachment)) return false;
         const clientId = crypto.randomUUID();
@@ -77,6 +103,7 @@ export function useChatComposer(peerUserId: string) {
         if (isSoundEnabled) playRandomKeyStrokeSound();
         return true;
     };
-    return { text, updateText, send, staged, stageAttachment, removeAttachment, replyTo,
+    return { text, updateText, send, staged, stageAttachment, removeAttachment, replyTo, editing,
+        isSavingEdit: edit.isPending, cancelEdit: () => clearEditingTarget(peerUserId),
         cancelReply: () => setReplyTarget(peerUserId, null), canSend: Boolean(viewerId) };
 }

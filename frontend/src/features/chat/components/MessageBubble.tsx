@@ -1,20 +1,24 @@
+import { formatMessageTime } from "@/shared/lib/date";
 import { withTransform } from "@/shared/lib/imagekit";
 import { MessageVideo } from "./MessageVideo";
-import type { UIMessage } from "../types";
+import type { ReplyPreview, UIMessage } from "../types";
 import { FailedMessageActions } from "./FailedMessageActions";
 import { ReactionControls } from "./ReactionControls";
 import { ImageLightbox } from "./ImageLightbox";
 import { getPreviewUrl } from "../lib/objectUrlRegistry";
 import { MessageActionsMenu } from "./MessageActionsMenu";
 import { ReplyQuote } from "./ReplyQuote";
-import type { ReplyPreview } from "../types";
 import type { MessageGroupMeta } from "../lib/messageGrouping";
+import type { EditingTarget } from "../store/useChatUIStore";
 
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
-export function MessageBubble({ message, group, peerUserId, peerName, viewerId, onReply, onNavigate }: {
+export function MessageBubble({ message, group, peerUserId, peerName, viewerId, onReply, onEdit, onNavigate }: {
     message: UIMessage; group: MessageGroupMeta; peerUserId: string; peerName: string; viewerId?: string;
-    onReply: (reply: ReplyPreview) => void; onNavigate: (id: string) => void;
+    onReply: (reply: ReplyPreview) => void;
+    onEdit: (target: EditingTarget) => void;
+    onNavigate: (id: string) => void;
 }) {
     const isOwnMessage = message.role === "me";
     const corners = isOwnMessage
@@ -24,7 +28,12 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
         : group.isFirstInGroup && group.isLastInGroup ? "rounded-bl-md"
             : group.isFirstInGroup ? "rounded-bl-sm"
             : group.isLastInGroup ? "rounded-tl-sm rounded-bl-md" : "rounded-l-sm";
-    const showTime = group.isLastInGroup || Boolean(message.status);
+    const isEdited = Boolean(message.editedAt && !message.unsentAt);
+    const showTime = group.isLastInGroup || Boolean(message.status) || isEdited;
+    const createdMs = message.createdAt ? Date.parse(message.createdAt) : Number.NaN;
+    const editDeadline = isOwnMessage && !message.unsentAt && Number.isFinite(createdMs)
+        ? createdMs + EDIT_WINDOW_MS
+        : undefined;
 
     const bubble = (
             <div
@@ -56,7 +65,12 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
                         isOwnMessage && !message.unsentAt ? "text-accent-foreground/75" : "text-muted"
                     }`}
                 >
-                    {message.status === "sending" ? "Sending..." : message.status === "failed" ? "Not sent" : message.time}
+                    {message.status === "sending" ? "Sending..." : message.status === "failed" ? "Not sent" : (
+                        <>
+                            {isEdited && <span title={`Edited ${formatMessageTime(message.editedAt ?? undefined)}`}>Edited · </span>}
+                            {message.time}
+                        </>
+                    )}
                 </p> : <span className="sr-only">{message.time}</span>}
                 {message.kind === "pending" && message.status === "failed" && (
                     <FailedMessageActions message={message} peerUserId={peerUserId} />
@@ -66,12 +80,23 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
     return (
         <div className={`group flex w-full ${isOwnMessage ? "justify-end" : "justify-start"}`}>
             {message.kind === "confirmed" && !message.unsentAt ? <div className={`flex max-w-full items-center gap-1 ${isOwnMessage ? "flex-row" : "flex-row-reverse"}`}>
-                <MessageActionsMenu text={message.text} own={isOwnMessage} onReply={() => {
-                    if (message.senderId) onReply({
-                        messageId: message.id, senderId: message.senderId, text: message.text,
-                        mediaKind: message.imageUrl ? "image" : message.videoUrl ? "video" : undefined,
-                    });
-                }} />
+                <MessageActionsMenu
+                    text={message.text}
+                    own={isOwnMessage}
+                    editDeadline={editDeadline}
+                    onEdit={() => onEdit({
+                        messageId: message.id,
+                        text: message.text,
+                        originalText: message.text,
+                        hasMedia: Boolean(message.imageUrl || message.videoUrl),
+                    })}
+                    onReply={() => {
+                        if (message.senderId) onReply({
+                            messageId: message.id, senderId: message.senderId, text: message.text,
+                            mediaKind: message.imageUrl ? "image" : message.videoUrl ? "video" : undefined,
+                        });
+                    }}
+                />
                 <ReactionControls messageId={message.id} viewerId={viewerId} reactions={message.reactions ?? []} own={isOwnMessage} hasMedia={Boolean(message.imageUrl || message.videoUrl)}>
                     {bubble}
                 </ReactionControls>

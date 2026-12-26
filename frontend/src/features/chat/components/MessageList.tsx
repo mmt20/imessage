@@ -126,6 +126,7 @@ export default function MessageList({ peerUserId, peerName, peer, sendRevision, 
                                 <div data-history-message={message.id} className={`${groups[index].isFirstInGroup ? (group !== previousGroup || message.id === unread.id ? "" : "mt-3") : "mt-0.5"} ${target?.id === message.id ? "rounded-xl ring-2 ring-accent" : ""}`}>
                                     <MessageBubble message={resolved} group={groups[index]} peerUserId={peerUserId} peerName={peerName} viewerId={viewerId}
                                         onReply={(reply) => useChatUIStore.getState().setReplyTarget(peerUserId, reply)}
+                                        onEdit={(target) => useChatUIStore.getState().setEditingTarget(peerUserId, target)}
                                         onNavigate={(id) => { void navigateToMessage(id); }} />
                                     {message.id === lastReadId && <p className="pr-2 text-right text-xs text-muted" title={message.readAt ?? undefined}>Read</p>}
                                 </div>

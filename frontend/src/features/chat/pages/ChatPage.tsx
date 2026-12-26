@@ -9,6 +9,7 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import MessageList from "../components/MessageList";
 import { MessageListLoadingStatus } from "../components/MessageListSkeleton";
 import { useActiveConversation } from "../hooks/useActiveConversation";
+import { useChatUIStore } from "../store/useChatUIStore";
 
 export default function ChatPage() {
     useDocumentTitle();
@@ -18,12 +19,13 @@ export default function ChatPage() {
     const {
         activeConversation, peerUserId, isResolvingPeer, peerLookupError, retryPeerLookup, isLargeScreen, messagesQuery,
     } = useActiveConversation();
+    const isEditing = useChatUIStore((state) => Boolean(activeConversation && state.editingTargets[activeConversation.id]));
 
     return (
         <div className="flex h-dvh flex-col overflow-hidden p-2 sm:p-3 md:p-8" style={frameStyle}>
             <div className="mx-auto flex w-full max-w-6xl flex-1 overflow-hidden rounded-2xl border border-border bg-background text-foreground">
                 <ChatSidebar />
-                <ChatDropZone conversationId={activeConversation?.id ?? null} enabled={Boolean(activeConversation)} visible={isLargeScreen || Boolean(peerUserId)}
+                <ChatDropZone conversationId={activeConversation?.id ?? null} enabled={Boolean(activeConversation) && !isEditing} visible={isLargeScreen || Boolean(peerUserId)}
                     onFile={(file) => composerRef.current?.stageAttachment(file)}>
                     <ChatHeader activeConversation={activeConversation} peerUserId={peerUserId} isLargeScreen={isLargeScreen} />
                     <ConnectionBanner />
