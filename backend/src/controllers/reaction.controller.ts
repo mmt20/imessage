@@ -21,7 +21,7 @@ export async function setMessageReaction(req: Request, res: Response) {
                 reactions: emoji === null ? others : { $concatArrays: [others, [{ userId, emoji }]] },
                 reactionVersion: { $add: [{ $ifNull: ["$reactionVersion", 0] }, 1] },
             } }],
-            { new: true, updatePipeline: true },
+            { returnDocument: "after", updatePipeline: true },
         );
         if (!updated) {
             const exists = await Message.exists({ _id: id });
