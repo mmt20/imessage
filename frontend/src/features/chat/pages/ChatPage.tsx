@@ -1,12 +1,15 @@
 import { useWallpaper } from "@/features/appearance";
+import { useRef } from "react";
 import ChatSidebar from "../components/ChatSidebar";
 import { ChatHeader } from "../components/ChatHeader";
-import { ChatComposer } from "../components/ChatComposer";
+import { ChatComposer, type ChatComposerHandle } from "../components/ChatComposer";
+import { ChatDropZone } from "../components/ChatDropZone";
 import MessageList from "../components/MessageList";
 import { useActiveConversation } from "../hooks/useActiveConversation";
 
 export default function ChatPage() {
     const { frameStyle } = useWallpaper();
+    const composerRef = useRef<ChatComposerHandle>(null);
     const {
         activeConversation, peerUserId, isResolvingPeer, peerLookupError, retryPeerLookup, isLargeScreen, messagesQuery,
     } = useActiveConversation();
@@ -15,7 +18,8 @@ export default function ChatPage() {
         <div className="flex h-dvh flex-col overflow-hidden p-2 sm:p-3 md:p-8" style={frameStyle}>
             <div className="mx-auto flex w-full max-w-6xl flex-1 overflow-hidden rounded-2xl border border-border bg-background text-foreground">
                 <ChatSidebar />
-                <div className={`flex-1 flex-col overflow-hidden ${!isLargeScreen && !peerUserId ? "hidden lg:flex" : "flex"}`}>
+                <ChatDropZone conversationId={activeConversation?.id ?? null} enabled={Boolean(activeConversation)} visible={isLargeScreen || Boolean(peerUserId)}
+                    onFile={(file) => composerRef.current?.stageAttachment(file)}>
                     <ChatHeader activeConversation={activeConversation} peerUserId={peerUserId} isLargeScreen={isLargeScreen} />
                     {isResolvingPeer ? (
                         <p role="status" className="p-4 text-center text-sm text-muted">Loading conversation...</p>
@@ -41,8 +45,8 @@ export default function ChatPage() {
                             onLoadUntilMessage={messagesQuery.loadUntilMessage}
                         />
                     )}
-                    {activeConversation && <ChatComposer key={activeConversation.id} peerUserId={activeConversation.id} peerName={activeConversation.peer.name} />}
-                </div>
+                    {activeConversation && <ChatComposer ref={composerRef} key={activeConversation.id} peerUserId={activeConversation.id} peerName={activeConversation.peer.name} />}
+                </ChatDropZone>
             </div>
         </div>
     );

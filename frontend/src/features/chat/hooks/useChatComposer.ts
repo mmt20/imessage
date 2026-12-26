@@ -13,6 +13,12 @@ export interface StagedAttachment {
     mediaKind: "image" | "video";
 }
 
+export function validateAttachmentFile(file: File): string | null {
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) return "Choose an image or video.";
+    if (file.size > 25 * 1024 * 1024) return "Attachment must be 25 MB or smaller.";
+    return null;
+}
+
 export function useChatComposer(peerUserId: string) {
     const viewerId = useChatViewerId();
     const text = useChatUIStore((state) => state.drafts[peerUserId] ?? "");
@@ -37,12 +43,9 @@ export function useChatComposer(peerUserId: string) {
         setStaged(null);
     };
     const stageAttachment = (file: File) => {
-        if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
-            toast.error("Choose an image or video.");
-            return;
-        }
-        if (file.size > 25 * 1024 * 1024) {
-            toast.error("Attachment must be 25 MB or smaller.");
+        const error = validateAttachmentFile(file);
+        if (error) {
+            toast.error(error);
             return;
         }
         if (stagedRef.current) URL.revokeObjectURL(stagedRef.current.previewUrl);
