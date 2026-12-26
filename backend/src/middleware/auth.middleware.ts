@@ -2,6 +2,7 @@ import { getAuth } from "@clerk/express";
 import { NextFunction, Request, Response } from "express";
 
 import User from "../models/user.model.js";
+import { syncClerkUserById } from "../lib/clerkUserSync.js";
 
 export async function protectRoute(req: Request, res: Response, next: NextFunction) {
     try {
@@ -12,7 +13,10 @@ export async function protectRoute(req: Request, res: Response, next: NextFuncti
             });
             return;
         }
-        const user = await User.findOne({ clerkId: userId });
+        let user = await User.findOne({ clerkId: userId });
+        if (!user) {
+            user = await syncClerkUserById(userId);
+        }
         if (!user) {
             res.status(404).json({
                 message: "User profile is not synced yet",
