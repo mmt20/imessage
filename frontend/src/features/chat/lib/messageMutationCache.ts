@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { chatKeys } from "../hooks/queryKeys";
-import type { ChatMessage, ConversationSummary, Message, MessageEditedEvent, MessageUnsentEvent, SearchMatch } from "../types";
+import type { ChatMessage, ConversationPinState, ConversationSummary, Message, MessageEditedEvent, MessageUnsentEvent, PinnedMessageSummary, SearchMatch } from "../types";
 
 export interface MessageMutationRecord {
     editVersion: number;
@@ -30,6 +30,14 @@ function store(client: QueryClient, viewerId: string, id: string, update: (old: 
         (list) => list && reconcileMessageMutations(client, viewerId, list));
     client.setQueryData<ConversationSummary[]>(chatKeys.conversations(viewerId),
         (list) => list && reconcileConversationMutations(client, viewerId, list));
+    client.setQueriesData<ConversationPinState>({ queryKey: [...chatKeys.all(viewerId), "pin"] }, (state) => {
+        if (!state?.pinnedMessage) return state;
+        const nextMessage = reconcilePinnedMessage(client, viewerId, state.pinnedMessage);
+        if (nextMessage === state.pinnedMessage) return state;
+        return nextMessage
+            ? { ...state, pinnedMessage: nextMessage }
+            : { ...state, pinnedMessage: null, pinnedBy: null, pinnedAt: null };
+    });
     return true;
 }
 
@@ -110,6 +118,41 @@ export function filterSearchMatches(client: QueryClient, viewerId: string, match
         return [record?.edited && record.editVersion > (match.editVersion ?? 0)
             ? { ...match, ...record.edited, editVersion: record.editVersion } : match];
     });
+}
+
+export function isMessageHiddenForViewer(client: QueryClient, viewerId: string, messageId: string): boolean {
+    const record = records.get(client)?.get(viewerId)?.get(messageId);
+    return Boolean(record?.deletedForViewer || record?.unsent);
+}
+
+export function reconcilePinnedMessage(client: QueryClient, viewerId: string, summary: PinnedMessageSummary | null): PinnedMessageSummary | null {
+    if (!summary) return null;
+    const record = records.get(client)?.get(viewerId)?.get(summary._id);
+    if (record?.deletedForViewer || record?.unsent) return null;
+    if (record?.edited && record.editVersion > (summary.editVersion ?? 0)) {
+        return {
+            ...summary,
+            text: record.edited.text,
+            editedAt: record.edited.editedAt,
+            editVersion: record.editVersion,
+        };
+    }
+    return summary;
+}
+
+export function reconcilePinState(client: QueryClient, viewerId: string, incoming: ConversationPinState): ConversationPinState {
+    const reconciledMessage = reconcilePinnedMessage(client, viewerId, incoming.pinnedMessage);
+    const normalized: ConversationPinState = reconciledMessage
+        ? { ...incoming, pinnedMessage: reconciledMessage }
+        : { ...incoming, pinnedMessage: null, pinnedBy: null, pinnedAt: null };
+    const existing = client.getQueryData<ConversationPinState>(chatKeys.pin(viewerId, incoming.peerId));
+    if (existing && existing.pinVersion > normalized.pinVersion) {
+        const existingMessage = reconcilePinnedMessage(client, viewerId, existing.pinnedMessage);
+        return existingMessage
+            ? { ...existing, pinnedMessage: existingMessage }
+            : { ...existing, pinnedMessage: null, pinnedBy: null, pinnedAt: null };
+    }
+    return normalized;
 }
 
 export function clearMessageMutations(client: QueryClient) { records.delete(client); }

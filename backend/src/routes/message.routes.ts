@@ -4,11 +4,15 @@ import { protectRoute } from "../middleware/auth.middleware.js";
 import { upload } from "../middleware/upload.middleware.js";
 import { setMessageReaction } from "../controllers/reaction.controller.js";
 import { deleteMessageForMe, editMessage, unsendMessage } from "../controllers/messageManagement.controller.js";
+import { getPinnedMessage, pinMessage, unpinConversation } from "../controllers/conversationPin.controller.js";
 
 const router = express.Router();
 
 router.get("/users", protectRoute, getUsersForSidebar);
 router.get("/conversations", protectRoute, getConversationsForSidebar);
+router.get("/conversations/:peerId/pin", protectRoute, getPinnedMessage);
+router.put("/conversations/:peerId/pin", protectRoute, pinMessage);
+router.delete("/conversations/:peerId/pin", protectRoute, unpinConversation);
 router.post("/send/:id", protectRoute, upload.single("media"), sendMessage);
 router.post("/:id/read", protectRoute, markMessagesAsRead);
 router.put("/:id/reaction", protectRoute, setMessageReaction);

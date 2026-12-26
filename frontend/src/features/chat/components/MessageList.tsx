@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
+import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type UIEvent } from "react";
 import { toast } from "react-hot-toast";
 import { getDateGroupKey } from "@/shared/lib/date";
 import type { Peer, UIMessage } from "../types";
@@ -19,7 +19,12 @@ import { EmptyConversationGreeting } from "./EmptyConversationGreeting";
 import { computeMessageGroups } from "../lib/messageGrouping";
 import { NewMessagesDivider } from "./NewMessagesDivider";
 
+export interface MessageListHandle {
+    navigateToMessage: (id: string, unavailableMessage?: string) => void;
+}
+
 interface MessageListProps {
+    ref?: Ref<MessageListHandle>;
     peerUserId: string | null;
     peerName: string;
     peer?: Peer;
@@ -33,9 +38,11 @@ interface MessageListProps {
     olderError: unknown;
     onLoadOlder: () => void;
     onLoadUntilMessage: (id: string, signal: AbortSignal) => Promise<boolean>;
+    pinnedMessageId?: string | null;
+    onPinToggle?: (messageId: string, isPinned: boolean) => void;
 }
 
-export default function MessageList({ peerUserId, peerName, peer, sendRevision, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder, onLoadUntilMessage }: MessageListProps) {
+export default function MessageList({ ref, peerUserId, peerName, peer, sendRevision, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder, onLoadUntilMessage, pinnedMessageId = null, onPinToggle }: MessageListProps) {
     const { scrollRef, contentRef, onScroll, isNearBottom, unseenCount, scrollToBottom } = useScrollToBottom(peerUserId, messages, !isLoading && !error);
     const isTyping = useIsUserTyping(peerUserId);
     const viewerId = useChatViewerId();
@@ -68,7 +75,7 @@ export default function MessageList({ peerUserId, peerName, peer, sendRevision, 
         const timer = setTimeout(() => setTarget(null), 1800);
         return () => clearTimeout(timer);
     }, [target]);
-    const navigateToMessage = async (id: string) => {
+    const navigateToMessage = async (id: string, unavailableMessage = "Original message is unavailable") => {
         navigation.current?.abort();
         const controller = new AbortController();
         navigation.current = controller;
@@ -76,11 +83,16 @@ export default function MessageList({ peerUserId, peerName, peer, sendRevision, 
             const found = await onLoadUntilMessage(id, controller.signal);
             if (controller.signal.aborted) return;
             if (found) setTarget({ id });
-            else toast.error("Original message is unavailable");
+            else toast.error(unavailableMessage);
         } catch {
-            if (!controller.signal.aborted) toast.error("Could not load the original message");
+            if (!controller.signal.aborted) toast.error("Could not load the message");
         }
     };
+    useImperativeHandle(ref, () => ({
+        navigateToMessage: (id: string, unavailableMessage?: string) => {
+            void navigateToMessage(id, unavailableMessage);
+        },
+    }));
     const confirmedById = new Map(messages.filter((message) => message.kind === "confirmed").map((message) => [message.id, message]));
     const liveDeleteMessage = deleteTarget ? confirmedById.get(deleteTarget.messageId) : undefined;
     const activeDeleteTarget: DeleteMessageTarget | null = !deleteTarget || !liveDeleteMessage
@@ -133,6 +145,8 @@ export default function MessageList({ peerUserId, peerName, peer, sendRevision, 
                                 {message.id === unread.id && <NewMessagesDivider />}
                                 <div data-history-message={message.id} className={`${groups[index].isFirstInGroup ? (group !== previousGroup || message.id === unread.id ? "" : "mt-3") : "mt-0.5"} ${target?.id === message.id ? "rounded-xl ring-2 ring-accent" : ""}`}>
                                     <MessageBubble message={resolved} group={groups[index]} peerUserId={peerUserId} peerName={peerName} viewerId={viewerId}
+                                        isPinned={message.kind === "confirmed" && !message.unsentAt && pinnedMessageId === message.id}
+                                        onPinToggle={onPinToggle ? () => onPinToggle(message.id, pinnedMessageId === message.id) : undefined}
                                         onReply={(reply) => useChatUIStore.getState().setReplyTarget(peerUserId, reply)}
                                         onEdit={(target) => useChatUIStore.getState().setEditingTarget(peerUserId, target)}
                                         onDelete={(item) => setDeleteTarget(item)}

@@ -2,12 +2,13 @@ import type { QueryClient } from "@tanstack/react-query";
 import { chatKeys } from "../hooks/queryKeys";
 import { bufferOlderReadEvent, bufferReadEvent } from "./socketMessageBuffer";
 import { mergeReactionSnapshot } from "./reactionCache";
-import { mergeMessageMutationSnapshot, recordMessageDeletedForViewer, recordMessageEdit, recordMessageUnsent } from "./messageMutationCache";
+import { isMessageHiddenForViewer, mergeMessageMutationSnapshot, reconcilePinState, recordMessageDeletedForViewer, recordMessageEdit, recordMessageUnsent } from "./messageMutationCache";
 import { useChatUIStore } from "../store/useChatUIStore";
 import { reactionKey, useReactionStore } from "../store/useReactionStore";
 import type {
-    ChatMessage, ConfirmedChatMessage, ConversationSummary, Message, MessageDeletedForMeEvent,
-    MessageEditedEvent, MessageUnsentEvent, MessagesReadEvent, PendingChatMessage, User,
+    ChatMessage, ConfirmedChatMessage, ConversationPinState, ConversationPinUpdatedEvent,
+    ConversationSummary, Message, MessageDeletedForMeEvent, MessageEditedEvent, MessageUnsentEvent,
+    MessagesReadEvent, PendingChatMessage, User,
 } from "../types";
 
 export function applyMessageEdited(client: QueryClient, viewerId: string, event: MessageEditedEvent) {
@@ -34,9 +35,63 @@ export function applyMessageUnsent(client: QueryClient, viewerId: string, event:
 
 export function applyMessageDeletedForMe(client: QueryClient, viewerId: string, event: MessageDeletedForMeEvent) {
     noteConversationChange(client, viewerId);
+    const matchesPin = client.getQueryData<ConversationPinState>(chatKeys.pin(viewerId, event.peerId))?.pinnedMessage?._id === event.messageId;
     recordMessageDeletedForViewer(client, viewerId, event.messageId);
     useReactionStore.getState().clearOverlay(reactionKey(viewerId, event.messageId));
     clearComposerTargetsForMessage(event.peerId, event.messageId);
+    if (matchesPin) {
+        void client.invalidateQueries({ queryKey: chatKeys.pin(viewerId, event.peerId) });
+    }
+}
+
+export function applyPinState(client: QueryClient, viewerId: string, state: ConversationPinState) {
+    client.setQueryData<ConversationPinState>(chatKeys.pin(viewerId, state.peerId), reconcilePinState(client, viewerId, state));
+}
+
+export function applyConversationPinUpdated(client: QueryClient, viewerId: string, event: ConversationPinUpdatedEvent) {
+    const peerId = event.participants[0] === viewerId
+        ? event.participants[1]
+        : event.participants[1] === viewerId
+            ? event.participants[0]
+            : null;
+    if (!peerId) return;
+    const pinKey = chatKeys.pin(viewerId, peerId);
+    const existing = client.getQueryData<ConversationPinState>(pinKey);
+    if (existing && event.pinVersion <= existing.pinVersion) return;
+    if (event.messageId === null || isMessageHiddenForViewer(client, viewerId, event.messageId)) {
+        client.setQueryData<ConversationPinState>(pinKey, {
+            peerId,
+            pinnedMessage: null,
+            pinnedBy: null,
+            pinnedAt: null,
+            pinVersion: event.pinVersion,
+        });
+        return;
+    }
+    const messages = client.getQueryData<ChatMessage[]>(chatKeys.messages(viewerId, peerId));
+    const found = messages?.find((item): item is ConfirmedChatMessage =>
+        item.kind === "confirmed" && item.message._id === event.messageId && !item.message.unsentAt);
+    if (found) {
+        const message = found.message;
+        applyPinState(client, viewerId, {
+            peerId,
+            pinnedMessage: {
+                _id: message._id,
+                senderId: message.senderId,
+                receiverId: message.receiverId,
+                text: message.text ?? "",
+                mediaKind: message.image ? "image" : message.video ? "video" : null,
+                createdAt: message.createdAt ?? null,
+                editedAt: message.editedAt ?? null,
+                editVersion: message.editVersion ?? 0,
+            },
+            pinnedBy: event.pinnedBy,
+            pinnedAt: event.pinnedAt,
+            pinVersion: event.pinVersion,
+        });
+        return;
+    }
+    void client.invalidateQueries({ queryKey: pinKey });
 }
 
 const conversationRevisions = new WeakMap<QueryClient, Map<string, number>>();

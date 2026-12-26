@@ -5,6 +5,11 @@ import MediaAsset from "../models/mediaAsset.model.js";
 import { attemptDeleteMediaAsset } from "../lib/mediaCleanup.js";
 import { EDIT_UNSEND_WINDOW_MS, isWithinManagementWindow } from "../lib/messageManagement.js";
 import { emitToUser } from "../lib/socket.js";
+import {
+    clearPinForUnsentMessage,
+    emitConversationPinUpdated,
+    type ConversationPinUpdatedEvent,
+} from "./conversationPin.controller.js";
 
 export async function editMessage(req: Request, res: Response) {
     try {
@@ -75,6 +80,7 @@ export async function unsendMessage(req: Request, res: Response) {
             unsentAt: Date;
             editVersion: number;
             pendingDeleteFileId: string | null;
+            clearedPinEvent: ConversationPinUpdatedEvent | null;
         };
         try {
             txResult = await session.withTransaction(async () => {
@@ -90,8 +96,9 @@ export async function unsendMessage(req: Request, res: Response) {
                     { session, returnDocument: "before" },
                 ).select("+mediaFileId");
                 if (!before) {
-                    return { before: null, unsentAt: now, editVersion: 0, pendingDeleteFileId: null };
+                    return { before: null, unsentAt: now, editVersion: 0, pendingDeleteFileId: null, clearedPinEvent: null };
                 }
+                const clearedPinEvent = await clearPinForUnsentMessage(before._id, String(before.senderId), String(before.receiverId), session);
                 const fileId = before.get("mediaFileId") as string | undefined;
                 let pendingDeleteFileId: string | null = null;
                 if (fileId) {
@@ -117,6 +124,7 @@ export async function unsendMessage(req: Request, res: Response) {
                     unsentAt: now,
                     editVersion: Number(before.editVersion ?? 0) + 1,
                     pendingDeleteFileId,
+                    clearedPinEvent,
                 };
             });
         } finally {
@@ -136,6 +144,9 @@ export async function unsendMessage(req: Request, res: Response) {
             };
             emitToUser(result.senderId, "messageUnsent", result);
             emitToUser(result.receiverId, "messageUnsent", result);
+            if (txResult.clearedPinEvent) {
+                emitConversationPinUpdated(txResult.clearedPinEvent);
+            }
             return res.status(200).json(result);
         }
 

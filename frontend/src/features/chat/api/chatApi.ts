@@ -1,5 +1,5 @@
 import { axiosInstance } from "@/shared/lib/apiClient";
-import type { AllowedReaction, ConversationSummary, Message, MessageDeletedForMeEvent, MessageEditedEvent, MessageUnsentEvent, MessagesReadEvent, ReactionUpdate, User } from "../types";
+import type { AllowedReaction, ConversationPinState, ConversationSummary, Message, MessageDeletedForMeEvent, MessageEditedEvent, MessageUnsentEvent, MessagesReadEvent, ReactionUpdate, User } from "../types";
 
 export async function fetchUsers(signal?: AbortSignal): Promise<User[]> {
     return (await axiosInstance.get<User[]>("/messages/users", { signal })).data;
@@ -27,6 +27,20 @@ export async function unsendMessage(messageId: string): Promise<MessageUnsentEve
 
 export async function deleteMessageForMe(messageId: string): Promise<MessageDeletedForMeEvent> {
     return (await axiosInstance.delete<MessageDeletedForMeEvent>(`/messages/${messageId}/for-me`)).data;
+}
+
+export async function fetchPinnedMessage(peerUserId: string, signal?: AbortSignal): Promise<ConversationPinState> {
+    return (await axiosInstance.get<ConversationPinState>(`/messages/conversations/${peerUserId}/pin`, { signal })).data;
+}
+
+export async function pinMessage(peerUserId: string, messageId: string): Promise<ConversationPinState> {
+    return (await axiosInstance.put<ConversationPinState>(`/messages/conversations/${peerUserId}/pin`, { messageId })).data;
+}
+
+export async function unpinConversation(peerUserId: string, expectedMessageId?: string): Promise<ConversationPinState> {
+    return (await axiosInstance.delete<ConversationPinState>(`/messages/conversations/${peerUserId}/pin`, {
+        params: expectedMessageId ? { expectedMessageId } : undefined,
+    })).data;
 }
 
 export async function fetchMessages(peerUserId: string, signal?: AbortSignal): Promise<Message[]> {

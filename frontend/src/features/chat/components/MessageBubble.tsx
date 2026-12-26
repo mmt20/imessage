@@ -1,3 +1,4 @@
+import { PinIcon } from "lucide-react";
 import { formatMessageTime } from "@/shared/lib/date";
 import { withTransform } from "@/shared/lib/imagekit";
 import { MessageVideo } from "./MessageVideo";
@@ -15,11 +16,13 @@ import type { EditingTarget } from "../store/useChatUIStore";
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
-export function MessageBubble({ message, group, peerUserId, peerName, viewerId, onReply, onEdit, onDelete, onNavigate }: {
+export function MessageBubble({ message, group, peerUserId, peerName, viewerId, isPinned = false, onReply, onEdit, onDelete, onPinToggle, onNavigate }: {
     message: UIMessage; group: MessageGroupMeta; peerUserId: string; peerName: string; viewerId?: string;
+    isPinned?: boolean;
     onReply: (reply: ReplyPreview) => void;
     onEdit: (target: EditingTarget) => void;
     onDelete: (target: DeleteMessageTarget) => void;
+    onPinToggle?: () => void;
     onNavigate: (id: string) => void;
 }) {
     const isOwnMessage = message.role === "me";
@@ -31,7 +34,8 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
             : group.isFirstInGroup ? "rounded-bl-sm"
             : group.isLastInGroup ? "rounded-tl-sm rounded-bl-md" : "rounded-l-sm";
     const isEdited = Boolean(message.editedAt && !message.unsentAt);
-    const showTime = group.isLastInGroup || Boolean(message.status) || isEdited;
+    const showPinned = Boolean(isPinned && !message.unsentAt);
+    const showTime = group.isLastInGroup || Boolean(message.status) || isEdited || showPinned;
     const createdMs = message.createdAt ? Date.parse(message.createdAt) : Number.NaN;
     const editDeadline = isOwnMessage && !message.unsentAt && Number.isFinite(createdMs)
         ? createdMs + EDIT_WINDOW_MS
@@ -69,6 +73,12 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
                 >
                     {message.status === "sending" ? "Sending..." : message.status === "failed" ? "Not sent" : (
                         <>
+                            {showPinned && (
+                                <span title="Pinned message" className="mr-1 inline-flex items-center align-text-bottom">
+                                    <PinIcon className="size-3" aria-hidden />
+                                    <span className="sr-only">Pinned · </span>
+                                </span>
+                            )}
                             {isEdited && <span title={`Edited ${formatMessageTime(message.editedAt ?? undefined)}`}>Edited · </span>}
                             {message.time}
                         </>
@@ -86,6 +96,8 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
                     text={message.text}
                     own={isOwnMessage}
                     editDeadline={editDeadline}
+                    isPinned={showPinned}
+                    onPinToggle={onPinToggle}
                     onEdit={() => onEdit({
                         messageId: message.id,
                         text: message.text,

@@ -48,6 +48,30 @@ export interface MessageUnsentEvent {
     messageId: string; senderId: string; receiverId: string; unsentAt: string; editVersion: number;
 }
 export interface MessageDeletedForMeEvent { messageId: string; peerId: string }
+export interface PinnedMessageSummary {
+    _id: string;
+    senderId: string;
+    receiverId: string;
+    text: string;
+    mediaKind: "image" | "video" | null;
+    createdAt: string | null;
+    editedAt: string | null;
+    editVersion: number;
+}
+export interface ConversationPinState {
+    peerId: string;
+    pinnedMessage: PinnedMessageSummary | null;
+    pinnedBy: string | null;
+    pinnedAt: string | null;
+    pinVersion: number;
+}
+export interface ConversationPinUpdatedEvent {
+    participants: [string, string];
+    messageId: string | null;
+    pinnedBy: string | null;
+    pinnedAt: string | null;
+    pinVersion: number;
+}
 export interface MessageApiError { code?: string; message: string }
 export interface SearchMatch {
     _id: string; senderId: string; receiverId: string; text?: string; image?: string; video?: string;
