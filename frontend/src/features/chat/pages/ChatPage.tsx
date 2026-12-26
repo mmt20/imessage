@@ -6,7 +6,7 @@ import { ChatHeader } from "../components/ChatHeader";
 import ChatSidebar from "../components/ChatSidebar";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import MessageList, { type MessageListHandle } from "../components/MessageList";
-import { MessageListLoadingStatus } from "../components/MessageListSkeleton";
+import { MessageListLoadingStatus } from "../components/MessageListLoadingStatus";
 import { PinnedMessageBanner } from "../components/PinnedMessageBanner";
 import { useChatPageController } from "../hooks/useChatPageController";
 

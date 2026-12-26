@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useImageLoadState } from "../hooks/useImageLoadState";
 import { revokePreviewUrl } from "../lib/objectUrlRegistry";
 
 export function MessageImageThumbnail({
@@ -14,17 +14,21 @@ export function MessageImageThumbnail({
     previewUrl?: string;
     onOpen: (src: string, trigger: HTMLButtonElement | null) => void;
 }) {
-    const [thumbnailState, setThumbnailState] = useState<"loading" | "loaded" | "error">("loading");
-    const [attempt, setAttempt] = useState(0);
-    const showPreview = Boolean(previewUrl && thumbnailState !== "loaded");
+    const image = useImageLoadState(() => {
+        if (clientId && previewUrl) requestAnimationFrame(() => revokePreviewUrl(clientId));
+    });
+    const showPreview = Boolean(previewUrl && image.status !== "loaded");
 
     return (
         <>
             <button
                 type="button"
                 aria-label="View full image"
+                aria-busy={image.status === "loading"}
                 onClick={(event) => onOpen(src, event.currentTarget)}
-                className="relative mb-1.5 block w-fit cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className={`relative mb-1.5 block w-fit cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    image.status === "loading" && !showPreview ? "min-h-32 min-w-44 bg-surface/60" : ""
+                }`}
             >
                 {showPreview && (
                     <img
@@ -33,34 +37,28 @@ export function MessageImageThumbnail({
                         className="max-h-40 max-w-full rounded-lg object-cover sm:max-h-52 sm:rounded-xl"
                     />
                 )}
-                {thumbnailState === "error" && !showPreview && (
+                {image.status === "error" && !showPreview && (
                     <span className="block px-3 py-6 text-sm text-muted">Image preview unavailable</span>
                 )}
-                {thumbnailState !== "error" && (
+                {image.status !== "error" && (
                     <img
-                        key={attempt}
+                        key={image.attempt}
                         src={thumbnail}
                         alt=""
                         loading="lazy"
                         decoding="async"
-                        onError={() => setThumbnailState("error")}
-                        onLoad={() => {
-                            setThumbnailState("loaded");
-                            if (clientId && previewUrl) requestAnimationFrame(() => revokePreviewUrl(clientId));
-                        }}
+                        onError={image.onError}
+                        onLoad={image.onLoad}
                         className={`max-h-40 max-w-full rounded-lg object-cover sm:max-h-52 sm:rounded-xl ${
                             showPreview ? "absolute inset-0 opacity-0" : ""
                         }`}
                     />
                 )}
             </button>
-            {thumbnailState === "error" && (
+            {image.status === "error" && (
                 <button
                     type="button"
-                    onClick={() => {
-                        setAttempt((value) => value + 1);
-                        setThumbnailState("loading");
-                    }}
+                    onClick={image.retry}
                     className="mb-1 cursor-pointer text-xs text-accent underline focus-visible:outline-2 focus-visible:outline-accent"
                 >
                     Retry image preview

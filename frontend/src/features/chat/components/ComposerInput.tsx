@@ -1,6 +1,7 @@
 import { Button, TextArea } from "@heroui/react";
 import { CheckIcon, SendHorizontalIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { useComposerInput } from "../hooks/useComposerInput";
 import type { EditingTarget } from "../store/useChatUIStore";
 import type { ReplyPreview } from "../types";
 
@@ -23,22 +24,20 @@ export function ComposerInput({
     replyTo, editing, isSavingEdit = false, onCancelEdit, onCancelReply, onFilePaste,
 }: ComposerInputProps) {
     const inputRef = useRef<HTMLTextAreaElement>(null);
-    useEffect(() => {
-        if (window.matchMedia("(pointer: fine) and (min-width: 1024px)").matches) inputRef.current?.focus();
-    }, []);
-    useEffect(() => {
-        if (replyTo) inputRef.current?.focus();
-    }, [replyTo]);
-    useEffect(() => {
-        const el = inputRef.current;
-        if (!editing?.messageId || !el) return;
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-    }, [editing?.messageId]);
-    const isEditing = Boolean(editing);
-    const submitDisabled = isEditing
-        ? (disabled || isSavingEdit || (!text.trim() && !editing?.hasMedia))
-        : (disabled || (!text.trim() && !hasAttachment));
+    const { isEditing, submitDisabled, handlePaste, handleKeyDown } = useComposerInput({
+        inputRef,
+        text,
+        disabled,
+        hasAttachment,
+        replyTo,
+        editing,
+        isSavingEdit,
+        onSend,
+        onCancelEdit,
+        onCancelReply,
+        onFilePaste,
+    });
+
     return (
         <>
             <div className="min-w-0 flex-1">
@@ -53,36 +52,18 @@ export function ComposerInput({
                     value={text}
                     disabled={disabled}
                     onChange={(event) => onTextChange(event.currentTarget.value)}
-                    onPaste={(event) => {
-                        if (isEditing) return;
-                        const file = Array.from(event.clipboardData.files).find((item) => item.type.startsWith("image/") || item.type.startsWith("video/"));
-                        if (file) {
-                            event.preventDefault();
-                            onFilePaste(file);
-                        }
-                    }}
-                    onKeyDown={(event) => {
-                        if (event.key === "Escape" && isEditing && onCancelEdit) {
-                            event.preventDefault();
-                            onCancelEdit();
-                            return;
-                        }
-                        if (event.key === "Escape" && replyTo) {
-                            event.preventDefault();
-                            onCancelReply();
-                            return;
-                        }
-                        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                            event.preventDefault();
-                            onSend();
-                        }
-                    }}
+                    onPaste={handlePaste}
+                    onKeyDown={handleKeyDown}
                     className="max-h-32 w-full resize-none overflow-y-auto rounded-2xl [field-sizing:content]"
                 />
-                {text.length >= 4000 && <p aria-live={text.length >= 4800 ? "polite" : undefined}
-                    className={`mt-1 text-right text-xs tabular-nums ${text.length >= 5000 ? "text-danger" : text.length >= 4800 ? "text-warning" : "text-muted"}`}>
-                    {text.length.toLocaleString()} / 5,000
-                </p>}
+                {text.length >= 4000 && (
+                    <p
+                        aria-live={text.length >= 4800 ? "polite" : undefined}
+                        className={`mt-1 text-right text-xs tabular-nums ${text.length >= 5000 ? "text-danger" : text.length >= 4800 ? "text-warning" : "text-muted"}`}
+                    >
+                        {text.length.toLocaleString()} / 5,000
+                    </p>
+                )}
             </div>
             <Button
                 variant="primary"
