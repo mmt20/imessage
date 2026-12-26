@@ -7,6 +7,7 @@ import { ChatDropZone } from "../components/ChatDropZone";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import MessageList from "../components/MessageList";
+import { MessageListLoadingStatus } from "../components/MessageListSkeleton";
 import { useActiveConversation } from "../hooks/useActiveConversation";
 
 export default function ChatPage() {
@@ -26,6 +27,7 @@ export default function ChatPage() {
                     onFile={(file) => composerRef.current?.stageAttachment(file)}>
                     <ChatHeader activeConversation={activeConversation} peerUserId={peerUserId} isLargeScreen={isLargeScreen} />
                     <ConnectionBanner />
+                    <MessageListLoadingStatus isLoading={Boolean(activeConversation && messagesQuery.isPending)} />
                     {isResolvingPeer ? (
                         <p role="status" className="p-4 text-center text-sm text-muted">Loading conversation...</p>
                     ) : peerLookupError ? (
@@ -35,7 +37,7 @@ export default function ChatPage() {
                         </div>
                     ) : (
                         <MessageList
-                            key={activeConversation?.id ?? "empty"}
+                            key={`messages:${activeConversation?.id ?? "empty"}`}
                             peerUserId={activeConversation?.id ?? null}
                             peerName={activeConversation?.peer.name ?? ""}
                             peer={activeConversation?.peer}
@@ -51,7 +53,7 @@ export default function ChatPage() {
                             onLoadUntilMessage={messagesQuery.loadUntilMessage}
                         />
                     )}
-                    {activeConversation && <ChatComposer ref={composerRef} key={activeConversation.id} peerUserId={activeConversation.id} peerName={activeConversation.peer.name}
+                    {activeConversation && <ChatComposer ref={composerRef} key={`composer:${activeConversation.id}`} peerUserId={activeConversation.id} peerName={activeConversation.peer.name}
                         onSent={() => setSendRevision((revision) => revision + 1)} />}
                 </ChatDropZone>
             </div>
