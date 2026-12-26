@@ -3,13 +3,14 @@ import { getUsersForSidebar, getConversationsForSidebar, getMessages, sendMessag
 import { protectRoute } from "../middleware/auth.middleware.js";
 import { upload } from "../middleware/upload.middleware.js";
 import { setMessageReaction } from "../controllers/reaction.controller.js";
-import { deleteMessageForMe, editMessage, forwardMessage, unsendMessage } from "../controllers/messageManagement.controller.js";
+import { deleteMessageForMe, editMessage, forwardMessage, searchMessages, unsendMessage } from "../controllers/messageManagement.controller.js";
 import { getPinnedMessage, pinMessage, unpinConversation } from "../controllers/conversationPin.controller.js";
 
 const router = express.Router();
 
 router.get("/users", protectRoute, getUsersForSidebar);
 router.get("/conversations", protectRoute, getConversationsForSidebar);
+router.get("/conversations/:peerId/search", protectRoute, searchMessages);
 router.get("/conversations/:peerId/pin", protectRoute, getPinnedMessage);
 router.put("/conversations/:peerId/pin", protectRoute, pinMessage);
 router.delete("/conversations/:peerId/pin", protectRoute, unpinConversation);

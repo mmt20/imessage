@@ -4,6 +4,7 @@ import Message from "../models/message.model.js";
 import MediaAsset from "../models/mediaAsset.model.js";
 import User from "../models/user.model.js";
 import { attemptDeleteMediaAsset } from "../lib/mediaCleanup.js";
+import { decodeHistoryCursor, encodeHistoryCursor } from "../lib/messageHistory.js";
 import { EDIT_UNSEND_WINDOW_MS, isWithinManagementWindow, MessageGuardError } from "../lib/messageManagement.js";
 import { emitToUser } from "../lib/socket.js";
 import {
@@ -364,6 +365,115 @@ export async function forwardMessage(req: Request, res: Response) {
         return res.status(201).json({ messages: serialized });
     } catch (error) {
         console.error("Error in forwardMessage:", error);
+        return res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+export async function searchMessages(req: Request, res: Response) {
+    try {
+        const viewerId = String(req.user?._id);
+        const { peerId } = req.params;
+        if (typeof peerId !== "string" || !mongoose.isValidObjectId(peerId) || peerId === viewerId) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid peer ID" });
+        }
+        const rawQuery = req.query.q;
+        if (typeof rawQuery !== "string") {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Search query is required" });
+        }
+        const query = rawQuery.trim();
+        if (query.length < 1 || query.length > 100) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Search query must be 1 to 100 characters" });
+        }
+        let limit = 20;
+        if (req.query.limit !== undefined) {
+            if (typeof req.query.limit !== "string" || !/^\d+$/.test(req.query.limit)) {
+                return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid limit" });
+            }
+            limit = Number(req.query.limit);
+            if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+                return res.status(400).json({ code: "VALIDATION_ERROR", message: "Limit must be between 1 and 50" });
+            }
+        }
+        let cursor: { createdAt: Date; id: string } | null = null;
+        if (req.query.cursor !== undefined) {
+            if (typeof req.query.cursor !== "string") {
+                return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid cursor" });
+            }
+            cursor = decodeHistoryCursor(req.query.cursor);
+            if (!cursor) {
+                return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid cursor" });
+            }
+        }
+
+        const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const peerObjectId = new mongoose.Types.ObjectId(peerId);
+        const viewerObjectId = req.user!._id;
+        const baseFilter = {
+            $or: [
+                { senderId: viewerObjectId, receiverId: peerObjectId },
+                { senderId: peerObjectId, receiverId: viewerObjectId },
+            ],
+            unsentAt: null,
+            deletedFor: { $ne: viewerObjectId },
+            text: { $regex: escaped, $options: "i" },
+        };
+        const filter = cursor
+            ? {
+                $and: [
+                    baseFilter,
+                    { createdAt: { $lte: cursor.createdAt } },
+                    {
+                        $or: [
+                            { createdAt: { $lt: cursor.createdAt } },
+                            { createdAt: cursor.createdAt, _id: { $lt: new mongoose.Types.ObjectId(cursor.id) } },
+                        ],
+                    },
+                ],
+            }
+            : baseFilter;
+
+        const rows = await Message.find(filter)
+            .select("_id senderId receiverId text image video createdAt editedAt editVersion")
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(limit + 1)
+            .maxTimeMS(3000)
+            .lean<Array<{
+                _id: mongoose.Types.ObjectId;
+                senderId: mongoose.Types.ObjectId;
+                receiverId: mongoose.Types.ObjectId;
+                text?: string | null;
+                image?: string | null;
+                video?: string | null;
+                createdAt?: Date | null;
+                editedAt?: Date | null;
+                editVersion?: number | null;
+            }>>();
+
+        const hasMore = rows.length > limit;
+        const slice = hasMore ? rows.slice(0, limit) : rows;
+        const last = slice.at(-1);
+        const nextCursor = hasMore && last?.createdAt instanceof Date
+            ? encodeHistoryCursor(last.createdAt, String(last._id))
+            : null;
+
+        const matches = slice.map((row) => ({
+            _id: String(row._id),
+            senderId: String(row.senderId),
+            receiverId: String(row.receiverId),
+            text: typeof row.text === "string" ? row.text : "",
+            ...(typeof row.image === "string" ? { image: row.image } : {}),
+            ...(typeof row.video === "string" ? { video: row.video } : {}),
+            createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : undefined,
+            editedAt: row.editedAt instanceof Date ? row.editedAt.toISOString() : null,
+            editVersion: Number(row.editVersion ?? 0),
+        }));
+
+        return res.status(200).json({ matches, nextCursor });
+    } catch (error) {
+        if (error instanceof mongoose.mongo.MongoServerError && error.code === 50) {
+            return res.status(503).json({ code: "SEARCH_TIMEOUT", message: "Search timed out. Try a more specific query." });
+        }
+        console.error("Error in searchMessages:", error);
         return res.status(500).json({ message: "Internal server error" });
     }
 }

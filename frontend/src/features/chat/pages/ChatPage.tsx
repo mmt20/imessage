@@ -5,6 +5,7 @@ import { ChatHeader } from "../components/ChatHeader";
 import { ChatComposer, type ChatComposerHandle } from "../components/ChatComposer";
 import { ChatDropZone } from "../components/ChatDropZone";
 import { ConnectionBanner } from "../components/ConnectionBanner";
+import { ConversationSearchBar } from "../components/ConversationSearchBar";
 import { PinnedMessageBanner } from "../components/PinnedMessageBanner";
 import { useChatViewerId } from "../hooks/useChatViewerId";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -19,7 +20,9 @@ export default function ChatPage() {
     const { frameStyle } = useWallpaper();
     const composerRef = useRef<ChatComposerHandle>(null);
     const messageListRef = useRef<MessageListHandle>(null);
+    const searchButtonRef = useRef<HTMLButtonElement>(null);
     const [sendRevision, setSendRevision] = useState(0);
+    const [searchOpenForPeerId, setSearchOpenForPeerId] = useState<string | null>(null);
     const viewerId = useChatViewerId();
     const {
         activeConversation, peerUserId, isResolvingPeer, peerLookupError, retryPeerLookup, isLargeScreen, messagesQuery,
@@ -29,6 +32,11 @@ export default function ChatPage() {
     const unpinMutation = useUnpinMessageMutation();
     const isEditing = useChatUIStore((state) => Boolean(activeConversation && state.editingTargets[activeConversation.id]));
     const pinnedMessage = pinnedQuery.data?.pinnedMessage ?? null;
+    const isSearchOpen = Boolean(activeConversation && searchOpenForPeerId === activeConversation.id);
+    const closeSearch = () => {
+        setSearchOpenForPeerId(null);
+        requestAnimationFrame(() => searchButtonRef.current?.focus());
+    };
 
     return (
         <div className="flex h-dvh flex-col overflow-hidden p-2 sm:p-3 md:p-8" style={frameStyle}>
@@ -36,8 +44,32 @@ export default function ChatPage() {
                 <ChatSidebar />
                 <ChatDropZone conversationId={activeConversation?.id ?? null} enabled={Boolean(activeConversation) && !isEditing} visible={isLargeScreen || Boolean(peerUserId)}
                     onFile={(file) => composerRef.current?.stageAttachment(file)}>
-                    <ChatHeader activeConversation={activeConversation} peerUserId={peerUserId} isLargeScreen={isLargeScreen} />
+                    <ChatHeader
+                        activeConversation={activeConversation}
+                        peerUserId={peerUserId}
+                        isLargeScreen={isLargeScreen}
+                        searchButtonRef={searchButtonRef}
+                        isSearchOpen={isSearchOpen}
+                        onToggleSearch={() => {
+                            if (!activeConversation) return;
+                            setSearchOpenForPeerId((current) =>
+                                current === activeConversation.id ? null : activeConversation.id);
+                        }}
+                    />
                     <ConnectionBanner />
+                    {activeConversation && isSearchOpen && (
+                        <ConversationSearchBar
+                            key={`search:${activeConversation.id}`}
+                            peerUserId={activeConversation.id}
+                            peerName={activeConversation.peer.name}
+                            viewerId={viewerId}
+                            onJump={(id) => messageListRef.current?.navigateToMessage(
+                                id,
+                                "Message is too old to jump to (beyond 500 recent messages)",
+                            )}
+                            onClose={closeSearch}
+                        />
+                    )}
                     {activeConversation && pinnedMessage && (
                         <PinnedMessageBanner
                             pinnedMessage={pinnedMessage}

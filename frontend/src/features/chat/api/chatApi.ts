@@ -1,5 +1,5 @@
 import { axiosInstance } from "@/shared/lib/apiClient";
-import type { AllowedReaction, ConversationPinState, ConversationSummary, Message, MessageDeletedForMeEvent, MessageEditedEvent, MessageUnsentEvent, MessagesReadEvent, ReactionUpdate, User } from "../types";
+import type { AllowedReaction, ConversationPinState, ConversationSummary, Message, MessageDeletedForMeEvent, MessageEditedEvent, MessageUnsentEvent, MessagesReadEvent, ReactionUpdate, SearchMatch, User } from "../types";
 
 export async function fetchUsers(signal?: AbortSignal): Promise<User[]> {
     return (await axiosInstance.get<User[]>("/messages/users", { signal })).data;
@@ -51,6 +51,26 @@ export async function forwardMessage(
     return (await axiosInstance.post<{ messages: Message[] }>(`/messages/${messageId}/forward`, {
         recipientIds,
         forwardRequestId,
+    })).data;
+}
+
+export interface SearchMessagesPage {
+    matches: SearchMatch[];
+    nextCursor: string | null;
+}
+
+export async function searchMessages(
+    peerUserId: string,
+    query: string,
+    options?: { limit?: number; cursor?: string; signal?: AbortSignal },
+): Promise<SearchMessagesPage> {
+    return (await axiosInstance.get<SearchMessagesPage>(`/messages/conversations/${peerUserId}/search`, {
+        signal: options?.signal,
+        params: {
+            q: query,
+            limit: options?.limit ?? 20,
+            ...(options?.cursor ? { cursor: options.cursor } : {}),
+        },
     })).data;
 }
 

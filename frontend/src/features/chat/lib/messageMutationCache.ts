@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { chatKeys } from "../hooks/queryKeys";
 import type { ChatMessage, ConversationPinState, ConversationSummary, Message, MessageEditedEvent, MessageUnsentEvent, PinnedMessageSummary, SearchMatch } from "../types";
 
@@ -38,6 +38,13 @@ function store(client: QueryClient, viewerId: string, id: string, update: (old: 
             ? { ...state, pinnedMessage: nextMessage }
             : { ...state, pinnedMessage: null, pinnedBy: null, pinnedAt: null };
     });
+    client.setQueriesData<InfiniteData<{ matches: SearchMatch[]; nextCursor: string | null }>>(
+        { queryKey: [...chatKeys.all(viewerId), "search"] },
+        (data) => data && {
+            ...data,
+            pages: data.pages.map((page) => ({ ...page, matches: filterSearchMatches(client, viewerId, page.matches) })),
+        },
+    );
     return true;
 }
 
@@ -109,14 +116,18 @@ export function reconcileConversationMutations(client: QueryClient, viewerId: st
     });
 }
 
-export function filterSearchMatches(client: QueryClient, viewerId: string, matches: SearchMatch[]): SearchMatch[] {
+export function filterSearchMatches(client: QueryClient, viewerId: string, matches: SearchMatch[], query?: string): SearchMatch[] {
     const entries = records.get(client)?.get(viewerId);
     if (!entries?.size) return matches;
+    const lowerQuery = query?.toLowerCase();
     return matches.flatMap((match) => {
         const record = entries.get(match._id);
         if (record?.deletedForViewer || record?.unsent || match.unsentAt) return [];
-        return [record?.edited && record.editVersion > (match.editVersion ?? 0)
-            ? { ...match, ...record.edited, editVersion: record.editVersion } : match];
+        if (record?.edited && record.editVersion > (match.editVersion ?? 0)) {
+            if (lowerQuery && !record.edited.text.toLowerCase().includes(lowerQuery)) return [];
+            return [{ ...match, ...record.edited, editVersion: record.editVersion }];
+        }
+        return [match];
     });
 }
 
