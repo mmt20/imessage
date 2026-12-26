@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CopyIcon, EllipsisIcon, PencilIcon, PinIcon, PinOffIcon, ReplyIcon, Trash2Icon } from "lucide-react";
+import { CopyIcon, EllipsisIcon, ForwardIcon, PencilIcon, PinIcon, PinOffIcon, ReplyIcon, Trash2Icon } from "lucide-react";
 import { toast } from "react-hot-toast";
 
-export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit, onDelete, unsent = false, isPinned = false, onPinToggle }: {
+export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit, onDelete, unsent = false, isPinned = false, onPinToggle, onForward }: {
     text: string;
     onReply: () => void;
     own: boolean;
@@ -13,6 +13,7 @@ export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit, o
     unsent?: boolean;
     isPinned?: boolean;
     onPinToggle?: () => void;
+    onForward?: () => void;
 }) {
     const [open, setOpen] = useState(false);
     const [openedAt, setOpenedAt] = useState(0);
@@ -106,6 +107,8 @@ export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit, o
                 {isPinned ? <PinOffIcon className="size-4" aria-hidden /> : <PinIcon className="size-4" aria-hidden />}
                 {isPinned ? "Unpin" : "Pin"}
             </button>}
+            {!unsent && onForward && <button type="button" role="menuitem" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface focus-visible:bg-surface focus-visible:outline-accent"
+                onClick={() => { close(true); onForward(); }}><ForwardIcon className="size-4" aria-hidden /> Forward</button>}
             {onDelete && <button type="button" role="menuitem" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-danger hover:bg-surface focus-visible:bg-surface focus-visible:outline-accent"
                 onClick={() => { close(true); onDelete(); }}><Trash2Icon className="size-4" aria-hidden /> {unsent ? "Delete for me" : "Delete"}</button>}
         </div>, document.body)}

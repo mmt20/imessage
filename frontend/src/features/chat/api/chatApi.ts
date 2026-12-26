@@ -43,6 +43,17 @@ export async function unpinConversation(peerUserId: string, expectedMessageId?: 
     })).data;
 }
 
+export async function forwardMessage(
+    messageId: string,
+    recipientIds: string[],
+    forwardRequestId: string,
+): Promise<{ messages: Message[] }> {
+    return (await axiosInstance.post<{ messages: Message[] }>(`/messages/${messageId}/forward`, {
+        recipientIds,
+        forwardRequestId,
+    })).data;
+}
+
 export async function fetchMessages(peerUserId: string, signal?: AbortSignal): Promise<Message[]> {
     return (await axiosInstance.get<Message[]>(`/messages/${peerUserId}`, { signal })).data;
 }

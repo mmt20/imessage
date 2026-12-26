@@ -10,6 +10,7 @@ import { useIsUserTyping } from "../store/useTypingStore";
 import { useChatUIStore } from "../store/useChatUIStore";
 import { MessageBubble } from "./MessageBubble";
 import { DeleteMessageModal, type DeleteMessageTarget } from "./DeleteMessageModal";
+import { ForwardMessageModal, type ForwardMessageTarget } from "./ForwardMessageModal";
 import { NoConversationPlaceholder } from "./NoConversationPlaceholder";
 import { MessageListSkeleton } from "./MessageListSkeleton";
 import { MessageDateSeparator } from "./MessageDateSeparator";
@@ -49,6 +50,7 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
     const navigation = useRef<AbortController | null>(null);
     const [target, setTarget] = useState<{ id: string } | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<DeleteMessageTarget | null>(null);
+    const [forwardTarget, setForwardTarget] = useState<ForwardMessageTarget | null>(null);
     const [unread, setUnread] = useState<{ locked: boolean; id: string | null; sendRevision: number }>(
         () => ({ locked: false, id: null, sendRevision }),
     );
@@ -100,6 +102,10 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
         : liveDeleteMessage.unsentAt
             ? { ...deleteTarget, canUnsend: false, unsent: true }
             : deleteTarget;
+    const liveForwardMessage = forwardTarget ? confirmedById.get(forwardTarget.messageId) : undefined;
+    const activeForwardTarget: ForwardMessageTarget | null = !forwardTarget || !liveForwardMessage || liveForwardMessage.unsentAt
+        ? null
+        : { ...forwardTarget, text: liveForwardMessage.text };
     const groups = computeMessageGroups(messages, unread.id);
     useMarkAsRead(peerUserId, isNearBottom, messages);
     const lastReadId = [...messages].reverse().find((message) => message.kind === "confirmed" && message.role === "me" && message.readAt)?.id;
@@ -150,6 +156,11 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
                                         onReply={(reply) => useChatUIStore.getState().setReplyTarget(peerUserId, reply)}
                                         onEdit={(target) => useChatUIStore.getState().setEditingTarget(peerUserId, target)}
                                         onDelete={(item) => setDeleteTarget(item)}
+                                        onForward={() => setForwardTarget({
+                                            messageId: message.id,
+                                            text: message.text,
+                                            mediaKind: message.imageUrl ? "image" : message.videoUrl ? "video" : undefined,
+                                        })}
                                         onNavigate={(id) => { void navigateToMessage(id); }} />
                                     {message.id === lastReadId && <p className="pr-2 text-right text-xs text-muted" title={message.readAt ?? undefined}>Read</p>}
                                 </div>
@@ -166,6 +177,10 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
                 target={activeDeleteTarget}
                 onClose={() => setDeleteTarget(null)}
                 onExpireUnsend={() => setDeleteTarget((current) => current ? { ...current, canUnsend: false } : null)}
+            />
+            <ForwardMessageModal
+                target={activeForwardTarget}
+                onClose={() => setForwardTarget(null)}
             />
         </div>
     );

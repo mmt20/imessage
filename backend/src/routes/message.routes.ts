@@ -3,7 +3,7 @@ import { getUsersForSidebar, getConversationsForSidebar, getMessages, sendMessag
 import { protectRoute } from "../middleware/auth.middleware.js";
 import { upload } from "../middleware/upload.middleware.js";
 import { setMessageReaction } from "../controllers/reaction.controller.js";
-import { deleteMessageForMe, editMessage, unsendMessage } from "../controllers/messageManagement.controller.js";
+import { deleteMessageForMe, editMessage, forwardMessage, unsendMessage } from "../controllers/messageManagement.controller.js";
 import { getPinnedMessage, pinMessage, unpinConversation } from "../controllers/conversationPin.controller.js";
 
 const router = express.Router();
@@ -19,5 +19,6 @@ router.put("/:id/reaction", protectRoute, setMessageReaction);
 router.patch("/:messageId", protectRoute, editMessage);
 router.delete("/:messageId/for-me", protectRoute, deleteMessageForMe);
 router.delete("/:messageId", protectRoute, unsendMessage);
+router.post("/:messageId/forward", protectRoute, forwardMessage);
 router.get("/:id", protectRoute, getMessages);
 export default router;

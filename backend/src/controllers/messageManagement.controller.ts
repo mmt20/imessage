@@ -2,8 +2,9 @@ import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import Message from "../models/message.model.js";
 import MediaAsset from "../models/mediaAsset.model.js";
+import User from "../models/user.model.js";
 import { attemptDeleteMediaAsset } from "../lib/mediaCleanup.js";
-import { EDIT_UNSEND_WINDOW_MS, isWithinManagementWindow } from "../lib/messageManagement.js";
+import { EDIT_UNSEND_WINDOW_MS, isWithinManagementWindow, MessageGuardError } from "../lib/messageManagement.js";
 import { emitToUser } from "../lib/socket.js";
 import {
     clearPinForUnsentMessage,
@@ -196,6 +197,173 @@ export async function deleteMessageForMe(req: Request, res: Response) {
         return res.status(200).json(result);
     } catch (error) {
         console.error("Error in deleteMessageForMe:", error);
+        return res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+function isClientMessageIdDuplicateKeyError(error: unknown): boolean {
+    if (!(error instanceof mongoose.mongo.MongoServerError) || error.code !== 11000) return false;
+    if (Boolean(error.keyPattern?.clientMessageId)) return true;
+    return error instanceof mongoose.mongo.MongoBulkWriteError &&
+        /\bindex:\s*senderId_1_clientMessageId_1\b/.test(error.message);
+}
+
+function matchesForwardBatch(
+    batch: InstanceType<typeof Message>[],
+    sourceMessageId: string,
+    sortedRecipientIds: string[],
+) {
+    if (batch.length !== sortedRecipientIds.length) return false;
+    if (!batch.every((doc) => String(doc.get("forwardedFromMessageId")) === sourceMessageId)) return false;
+    const batchRecipients = batch.map((doc) => String(doc.receiverId)).sort();
+    return batchRecipients.every((id, index) => id === sortedRecipientIds[index]);
+}
+
+export async function forwardMessage(req: Request, res: Response) {
+    try {
+        const { messageId } = req.params;
+        const rawRequestId: unknown = req.body?.forwardRequestId;
+        const rawRecipientIds: unknown = req.body?.recipientIds;
+        if (typeof messageId !== "string" || !mongoose.isValidObjectId(messageId)) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid message ID" });
+        }
+        const forwardRequestId = typeof rawRequestId === "string" ? rawRequestId.trim() : "";
+        if (!forwardRequestId || forwardRequestId.length > 64) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid forward request ID" });
+        }
+        if (!Array.isArray(rawRecipientIds) || rawRecipientIds.some((id) => typeof id !== "string" || !mongoose.isValidObjectId(id))) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid recipient list" });
+        }
+        const viewerId = String(req.user?._id);
+        const recipientIds = Array.from(new Set(rawRecipientIds as string[]));
+        if (recipientIds.length < 1 || recipientIds.length > 10 || recipientIds.includes(viewerId)) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Select between 1 and 10 other recipients" });
+        }
+        const sortedRecipientIds = [...recipientIds].sort();
+
+        let txResult: { status: "idempotent" | "created"; messages: InstanceType<typeof Message>[] };
+        try {
+            const session = await mongoose.startSession();
+            try {
+                txResult = await session.withTransaction(async () => {
+                    const existingBatch = await Message.find({
+                        senderId: viewerId,
+                        forwardBatchId: forwardRequestId,
+                    })
+                        .select("+forwardBatchId +forwardedFromMessageId")
+                        .session(session);
+                    if (existingBatch.length > 0) {
+                        if (matchesForwardBatch(existingBatch, messageId, sortedRecipientIds)) {
+                            return { status: "idempotent" as const, messages: existingBatch };
+                        }
+                        throw new MessageGuardError("IDEMPOTENCY_CONFLICT");
+                    }
+
+                    const source = await Message.findOneAndUpdate(
+                        {
+                            _id: messageId,
+                            $or: [{ senderId: viewerId }, { receiverId: viewerId }],
+                            unsentAt: null,
+                            deletedFor: { $ne: viewerId },
+                        },
+                        { $inc: { lockVersion: 1 } },
+                        { session, returnDocument: "after", timestamps: false },
+                    ).select("+mediaFileId");
+                    if (!source) throw new MessageGuardError("SOURCE_UNAVAILABLE");
+
+                    const recipientCount = await User.countDocuments({ _id: { $in: recipientIds } }).session(session);
+                    if (recipientCount !== recipientIds.length) {
+                        throw new MessageGuardError("RECIPIENT_NOT_FOUND");
+                    }
+
+                    const fileId = source.get("mediaFileId");
+                    const mediaFileId = typeof fileId === "string" && fileId.length > 0 ? fileId : undefined;
+                    if (mediaFileId) {
+                        const asset = await MediaAsset.findOneAndUpdate(
+                            { fileId: mediaFileId, status: "active", refCount: { $gte: 1 } },
+                            { $inc: { refCount: recipientIds.length } },
+                            { session, returnDocument: "after" },
+                        );
+                        if (!asset) throw new MessageGuardError("MESSAGE_UNSENT");
+                    }
+
+                    const text = typeof source.text === "string" ? source.text : "";
+                    const image = typeof source.image === "string" ? source.image : undefined;
+                    const video = typeof source.video === "string" ? source.video : undefined;
+
+                    const docs = recipientIds.map((recipientId) => ({
+                        senderId: req.user!._id,
+                        receiverId: new mongoose.Types.ObjectId(recipientId),
+                        text,
+                        ...(image ? { image } : {}),
+                        ...(video ? { video } : {}),
+                        ...(mediaFileId ? { mediaFileId } : {}),
+                        isForwarded: true,
+                        clientMessageId: `fwd:${forwardRequestId}:${recipientId}`,
+                        forwardBatchId: forwardRequestId,
+                        forwardedFromMessageId: source._id,
+                    }));
+
+                    const inserted = await Message.insertMany(docs, { session, ordered: true });
+                    return { status: "created" as const, messages: inserted as InstanceType<typeof Message>[] };
+                });
+            } finally {
+                await session.endSession();
+            }
+        } catch (error) {
+            if (error instanceof MessageGuardError) {
+                if (error.code === "IDEMPOTENCY_CONFLICT") {
+                    return res.status(409).json({ code: "IDEMPOTENCY_CONFLICT", message: "Forward request conflicts with an existing batch" });
+                }
+                if (error.code === "RECIPIENT_NOT_FOUND") {
+                    return res.status(404).json({ code: "NOT_FOUND", message: "One or more recipients were not found" });
+                }
+                if (error.code === "MESSAGE_UNSENT") {
+                    return res.status(409).json({ code: "MESSAGE_UNSENT", message: "Original message was unsent" });
+                }
+                if (error.code === "SOURCE_UNAVAILABLE") {
+                    const existing = await Message.findById(messageId).select("senderId receiverId unsentAt +deletedFor");
+                    if (!existing) {
+                        return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
+                    }
+                    const isParticipant = String(existing.senderId) === viewerId || String(existing.receiverId) === viewerId;
+                    if (!isParticipant) {
+                        return res.status(403).json({ code: "FORBIDDEN", message: "Cannot forward this message" });
+                    }
+                    if (existing.deletedFor?.some((id) => String(id) === viewerId)) {
+                        return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
+                    }
+                    if (existing.unsentAt) {
+                        return res.status(409).json({ code: "MESSAGE_UNSENT", message: "Original message was unsent" });
+                    }
+                    return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
+                }
+            }
+            if (isClientMessageIdDuplicateKeyError(error)) {
+                const existingBatch = await Message.find({
+                    senderId: viewerId,
+                    forwardBatchId: forwardRequestId,
+                }).select("+forwardBatchId +forwardedFromMessageId");
+                if (existingBatch.length === 0) throw error;
+                if (matchesForwardBatch(existingBatch, messageId, sortedRecipientIds)) {
+                    return res.status(200).json({ messages: existingBatch.map((doc) => doc.toJSON()) });
+                }
+                return res.status(409).json({ code: "IDEMPOTENCY_CONFLICT", message: "Forward request conflicts with an existing batch" });
+            }
+            throw error;
+        }
+
+        const serialized = txResult.messages.map((doc) => doc.toJSON());
+        if (txResult.status === "idempotent") {
+            return res.status(200).json({ messages: serialized });
+        }
+        for (const message of serialized) {
+            emitToUser(String(message.senderId), "newMessage", message);
+            emitToUser(String(message.receiverId), "newMessage", message);
+        }
+        return res.status(201).json({ messages: serialized });
+    } catch (error) {
+        console.error("Error in forwardMessage:", error);
         return res.status(500).json({ message: "Internal server error" });
     }
 }

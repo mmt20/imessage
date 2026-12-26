@@ -1,4 +1,4 @@
-import { PinIcon } from "lucide-react";
+import { ForwardIcon, PinIcon } from "lucide-react";
 import { formatMessageTime } from "@/shared/lib/date";
 import { withTransform } from "@/shared/lib/imagekit";
 import { MessageVideo } from "./MessageVideo";
@@ -16,13 +16,14 @@ import type { EditingTarget } from "../store/useChatUIStore";
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
-export function MessageBubble({ message, group, peerUserId, peerName, viewerId, isPinned = false, onReply, onEdit, onDelete, onPinToggle, onNavigate }: {
+export function MessageBubble({ message, group, peerUserId, peerName, viewerId, isPinned = false, onReply, onEdit, onDelete, onPinToggle, onForward, onNavigate }: {
     message: UIMessage; group: MessageGroupMeta; peerUserId: string; peerName: string; viewerId?: string;
     isPinned?: boolean;
     onReply: (reply: ReplyPreview) => void;
     onEdit: (target: EditingTarget) => void;
     onDelete: (target: DeleteMessageTarget) => void;
     onPinToggle?: () => void;
+    onForward?: () => void;
     onNavigate: (id: string) => void;
 }) {
     const isOwnMessage = message.role === "me";
@@ -50,6 +51,12 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
                 }`}
             >
                 {message.unsentAt ? <p className="italic text-muted">{isOwnMessage ? "You unsent a message" : "This message was unsent"}</p> : <>
+                {message.isForwarded && (
+                    <p className={`mb-1 flex items-center gap-1 text-[11px] italic ${isOwnMessage ? "text-accent-foreground/80" : "text-muted"}`}>
+                        <ForwardIcon className="size-3 shrink-0" aria-hidden />
+                        Forwarded
+                    </p>
+                )}
                 {message.replyTo && <div className="mb-2">
                     <ReplyQuote reply={message.replyTo} viewerId={viewerId} peerName={peerName} onNavigate={onNavigate} />
                 </div>}
@@ -98,6 +105,7 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
                     editDeadline={editDeadline}
                     isPinned={showPinned}
                     onPinToggle={onPinToggle}
+                    onForward={onForward}
                     onEdit={() => onEdit({
                         messageId: message.id,
                         text: message.text,

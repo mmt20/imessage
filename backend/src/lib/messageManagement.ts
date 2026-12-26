@@ -13,7 +13,15 @@ export function canonicalPairKey(a: unknown, b: unknown) {
 }
 
 export class MessageGuardError extends Error {
-    constructor(public code: "REPLY_UNAVAILABLE" | "SOURCE_UNAVAILABLE" | "MESSAGE_UNSENT" | "PIN_TARGET_UNAVAILABLE") {
+    constructor(
+        public code:
+            | "REPLY_UNAVAILABLE"
+            | "SOURCE_UNAVAILABLE"
+            | "MESSAGE_UNSENT"
+            | "PIN_TARGET_UNAVAILABLE"
+            | "IDEMPOTENCY_CONFLICT"
+            | "RECIPIENT_NOT_FOUND",
+    ) {
         super(code);
     }
 }
