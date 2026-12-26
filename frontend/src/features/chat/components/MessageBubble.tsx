@@ -5,7 +5,7 @@ import { MessageVideo } from "./MessageVideo";
 import type { ReplyPreview, UIMessage } from "../types";
 import { FailedMessageActions } from "./FailedMessageActions";
 import { ReactionControls } from "./ReactionControls";
-import { ImageLightbox } from "./ImageLightbox";
+import { MessageImageThumbnail } from "./MessageImageThumbnail";
 import { getPreviewUrl } from "../lib/objectUrlRegistry";
 import { MessageActionsMenu } from "./MessageActionsMenu";
 import { ReplyQuote } from "./ReplyQuote";
@@ -16,7 +16,7 @@ import type { EditingTarget } from "../store/useChatUIStore";
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
-export function MessageBubble({ message, group, peerUserId, peerName, viewerId, isPinned = false, onReply, onEdit, onDelete, onPinToggle, onForward, onNavigate }: {
+export function MessageBubble({ message, group, peerUserId, peerName, viewerId, isPinned = false, onReply, onEdit, onDelete, onPinToggle, onForward, onOpenImage, onNavigate }: {
     message: UIMessage; group: MessageGroupMeta; peerUserId: string; peerName: string; viewerId?: string;
     isPinned?: boolean;
     onReply: (reply: ReplyPreview) => void;
@@ -24,6 +24,7 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
     onDelete: (target: DeleteMessageTarget) => void;
     onPinToggle?: () => void;
     onForward?: () => void;
+    onOpenImage: (src: string, trigger: HTMLButtonElement | null) => void;
     onNavigate: (id: string) => void;
 }) {
     const isOwnMessage = message.role === "me";
@@ -61,8 +62,9 @@ export function MessageBubble({ message, group, peerUserId, peerName, viewerId, 
                     <ReplyQuote reply={message.replyTo} viewerId={viewerId} peerName={peerName} onNavigate={onNavigate} />
                 </div>}
                 {message.imageUrl && message.kind === "confirmed" ? (
-                    <ImageLightbox src={message.imageUrl} thumbnail={withTransform(message.imageUrl, IMAGE_TRANSFORM)}
-                        clientId={message.clientId} previewUrl={message.clientId ? getPreviewUrl(message.clientId) : undefined} />
+                    <MessageImageThumbnail src={message.imageUrl} thumbnail={withTransform(message.imageUrl, IMAGE_TRANSFORM)}
+                        clientId={message.clientId} previewUrl={message.clientId ? getPreviewUrl(message.clientId) : undefined}
+                        onOpen={onOpenImage} />
                 ) : message.imageUrl ? (
                     <img
                         src={withTransform(message.imageUrl, IMAGE_TRANSFORM)}

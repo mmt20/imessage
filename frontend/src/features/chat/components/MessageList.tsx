@@ -14,6 +14,7 @@ import type { ForwardMessageTarget } from "./ForwardMessageModal";
 
 const DeleteMessageModal = lazy(() => import("./DeleteMessageModal"));
 const ForwardMessageModal = lazy(() => import("./ForwardMessageModal"));
+const ImageLightboxModal = lazy(() => import("./ImageLightboxModal"));
 import { NoConversationPlaceholder } from "./NoConversationPlaceholder";
 import { MessageListSkeleton } from "./MessageListSkeleton";
 import { MessageDateSeparator } from "./MessageDateSeparator";
@@ -54,6 +55,15 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
     const [target, setTarget] = useState<{ id: string } | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<DeleteMessageTarget | null>(null);
     const [forwardTarget, setForwardTarget] = useState<ForwardMessageTarget | null>(null);
+    const [lightboxTarget, setLightboxTarget] = useState<{ messageId: string; src: string } | null>(null);
+    const lightboxTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const closeLightbox = () => {
+        setLightboxTarget(null);
+        requestAnimationFrame(() => {
+            const trigger = lightboxTriggerRef.current;
+            if (trigger?.isConnected) trigger.focus();
+        });
+    };
     const [unread, setUnread] = useState<{ locked: boolean; id: string | null; sendRevision: number }>(
         () => ({ locked: false, id: null, sendRevision }),
     );
@@ -109,6 +119,9 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
     const activeForwardTarget: ForwardMessageTarget | null = !forwardTarget || !liveForwardMessage || liveForwardMessage.unsentAt
         ? null
         : { ...forwardTarget, text: liveForwardMessage.text };
+    const activeLightboxSrc = lightboxTarget && confirmedById.get(lightboxTarget.messageId)?.imageUrl
+        ? lightboxTarget.src
+        : null;
     const groups = computeMessageGroups(messages, unread.id);
     useMarkAsRead(peerUserId, isNearBottom, messages);
     const lastReadId = [...messages].reverse().find((message) => message.kind === "confirmed" && message.role === "me" && message.readAt)?.id;
@@ -164,6 +177,10 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
                                             text: message.text,
                                             mediaKind: message.imageUrl ? "image" : message.videoUrl ? "video" : undefined,
                                         })}
+                                        onOpenImage={(src, trigger) => {
+                                            lightboxTriggerRef.current = trigger;
+                                            setLightboxTarget({ messageId: message.id, src });
+                                        }}
                                         onNavigate={(id) => { void navigateToMessage(id); }} />
                                     {message.id === lastReadId && <p className="pr-2 text-right text-xs text-muted" title={message.readAt ?? undefined}>Read</p>}
                                 </div>
@@ -191,6 +208,11 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
                         target={activeForwardTarget}
                         onClose={() => setForwardTarget(null)}
                     />
+                </Suspense>
+            )}
+            {activeLightboxSrc && (
+                <Suspense fallback={null}>
+                    <ImageLightboxModal src={activeLightboxSrc} onClose={closeLightbox} />
                 </Suspense>
             )}
         </div>
