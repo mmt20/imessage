@@ -8,15 +8,26 @@ import { useTypingStore } from "../store/useTypingStore";
 import { applyReactionUpdate, reconcileReactionUpdates } from "../lib/reactionCache";
 import type { ChatMessage, Message, MessagesReadEvent, ReactionUpdate } from "../types";
 import { chatKeys } from "./queryKeys";
+import { useChatUIStore } from "../store/useChatUIStore";
+import { playIncomingSound } from "../lib/incomingSound";
 
 export function useChatSocketSync(socket: Socket | null, viewerId: string | null) {
     const queryClient = useQueryClient();
     useEffect(() => {
         if (!socket || !viewerId) return;
+        const heard = new Set<string>();
         const onMessage = (message: Message) => {
             const isOwn = String(message.senderId) === viewerId;
             if (!isOwn && String(message.receiverId) !== viewerId) return;
             const peerId = String(isOwn ? message.receiverId : message.senderId);
+            if (!isOwn && !heard.has(message._id)) {
+                heard.add(message._id);
+                if (heard.size > 1000) heard.delete(heard.values().next().value!);
+                if (useChatUIStore.getState().isSoundEnabled &&
+                    (document.visibilityState === "hidden" || window.location.pathname.replace(/\/$/, "") !== `/chat/${peerId}`)) {
+                    playIncomingSound();
+                }
+            }
             const key = chatKeys.messages(viewerId, peerId);
             const existing = queryClient.getQueryData<ChatMessage[]>(key);
             if (existing) {

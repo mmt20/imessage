@@ -65,7 +65,7 @@ export function useChatComposer(peerUserId: string) {
     const send = () => {
         typing.stop();
         const attachment = stagedRef.current;
-        if (!viewerId || (!text.trim() && !attachment)) return;
+        if (!viewerId || (!text.trim() && !attachment)) return false;
         const clientId = crypto.randomUUID();
         if (attachment) {
             registerPreviewUrl(clientId, attachment.previewUrl);
@@ -75,6 +75,7 @@ export function useChatComposer(peerUserId: string) {
         mutate({ viewerId, peerUserId, text: text.trim() || undefined, file: attachment?.file, clientId, replyTo });
         setReplyTarget(peerUserId, null);
         if (isSoundEnabled) playRandomKeyStrokeSound();
+        return true;
     };
     return { text, updateText, send, staged, stageAttachment, removeAttachment, replyTo,
         cancelReply: () => setReplyTarget(peerUserId, null), canSend: Boolean(viewerId) };

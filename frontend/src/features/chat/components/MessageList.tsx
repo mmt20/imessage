@@ -16,11 +16,13 @@ import { TypingIndicatorBubble } from "./TypingIndicatorBubble";
 import { JumpToBottomButton } from "./JumpToBottomButton";
 import { EmptyConversationGreeting } from "./EmptyConversationGreeting";
 import { computeMessageGroups } from "../lib/messageGrouping";
+import { NewMessagesDivider } from "./NewMessagesDivider";
 
 interface MessageListProps {
     peerUserId: string | null;
     peerName: string;
     peer?: Peer;
+    sendRevision: number;
     messages: UIMessage[];
     isLoading: boolean;
     error: unknown;
@@ -32,12 +34,21 @@ interface MessageListProps {
     onLoadUntilMessage: (id: string, signal: AbortSignal) => Promise<boolean>;
 }
 
-export default function MessageList({ peerUserId, peerName, peer, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder, onLoadUntilMessage }: MessageListProps) {
+export default function MessageList({ peerUserId, peerName, peer, sendRevision, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder, onLoadUntilMessage }: MessageListProps) {
     const { scrollRef, contentRef, onScroll, isNearBottom, unseenCount, scrollToBottom } = useScrollToBottom(peerUserId, messages, !isLoading && !error);
     const isTyping = useIsUserTyping(peerUserId);
     const viewerId = useChatViewerId();
     const navigation = useRef<AbortController | null>(null);
     const [target, setTarget] = useState<{ id: string } | null>(null);
+    const [unread, setUnread] = useState<{ locked: boolean; id: string | null; sendRevision: number }>(
+        () => ({ locked: false, id: null, sendRevision }),
+    );
+    if (unread.sendRevision !== sendRevision) {
+        setUnread({ locked: true, id: null, sendRevision });
+    } else if (!unread.locked && peerUserId && !isLoading && !error) {
+        const first = messages.find((message) => message.kind === "confirmed" && message.role === "them" && !message.readAt);
+        setUnread({ locked: true, id: first?.id ?? null, sendRevision });
+    }
     const scrolledTarget = useRef<typeof target>(null);
     useEffect(() => () => navigation.current?.abort(), []);
     useLayoutEffect(() => {
@@ -69,7 +80,7 @@ export default function MessageList({ peerUserId, peerName, peer, messages, isLo
         }
     };
     const confirmedById = new Map(messages.filter((message) => message.kind === "confirmed").map((message) => [message.id, message]));
-    const groups = computeMessageGroups(messages);
+    const groups = computeMessageGroups(messages, unread.id);
     useMarkAsRead(peerUserId, isNearBottom, messages);
     const lastReadId = [...messages].reverse().find((message) => message.kind === "confirmed" && message.role === "me" && message.readAt)?.id;
     const { captureAnchor, updateAnchorOnScroll } = useHistoryScrollAnchor(scrollRef, peerUserId, messages, isLoadingOlder);
@@ -111,7 +122,8 @@ export default function MessageList({ peerUserId, peerName, peer, messages, isLo
                         return (
                             <Fragment key={message.id}>
                                 {group !== previousGroup && <MessageDateSeparator date={message.createdAt} />}
-                                <div data-history-message={message.id} className={`${groups[index].isFirstInGroup ? (group !== previousGroup ? "" : "mt-3") : "mt-0.5"} ${target?.id === message.id ? "rounded-xl ring-2 ring-accent" : ""}`}>
+                                {message.id === unread.id && <NewMessagesDivider />}
+                                <div data-history-message={message.id} className={`${groups[index].isFirstInGroup ? (group !== previousGroup || message.id === unread.id ? "" : "mt-3") : "mt-0.5"} ${target?.id === message.id ? "rounded-xl ring-2 ring-accent" : ""}`}>
                                     <MessageBubble message={resolved} group={groups[index]} peerUserId={peerUserId} peerName={peerName} viewerId={viewerId}
                                         onReply={(reply) => useChatUIStore.getState().setReplyTarget(peerUserId, reply)}
                                         onNavigate={(id) => { void navigateToMessage(id); }} />

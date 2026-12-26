@@ -10,8 +10,8 @@ export interface ChatComposerHandle {
     stageAttachment: (file: File) => void;
 }
 
-export function ChatComposer({ peerUserId, peerName, ref }: {
-    peerUserId: string; peerName: string; ref?: Ref<ChatComposerHandle>;
+export function ChatComposer({ peerUserId, peerName, ref, onSent }: {
+    peerUserId: string; peerName: string; ref?: Ref<ChatComposerHandle>; onSent: () => void;
 }) {
     const { text, updateText, send, staged, stageAttachment, removeAttachment, replyTo, cancelReply, canSend } = useChatComposer(peerUserId);
     const viewerId = useChatViewerId();
@@ -22,7 +22,7 @@ export function ChatComposer({ peerUserId, peerName, ref }: {
             {staged && <MediaAttachmentPreview key={staged.previewUrl} attachment={staged} onRemove={removeAttachment} />}
             <div className="mx-auto flex w-full items-end gap-1.5 px-0.5 sm:gap-2 sm:px-1">
                 <ComposerAttachmentButton disabled={!canSend} onFileSelect={stageAttachment} />
-                <ComposerInput text={text} onTextChange={updateText} onSend={send} hasAttachment={Boolean(staged)} disabled={!canSend}
+                <ComposerInput text={text} onTextChange={updateText} onSend={() => { if (send()) onSent(); }} hasAttachment={Boolean(staged)} disabled={!canSend}
                     replyTo={replyTo} onCancelReply={cancelReply} onFilePaste={stageAttachment} />
             </div>
         </footer>

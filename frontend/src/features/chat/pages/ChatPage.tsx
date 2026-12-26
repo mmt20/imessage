@@ -1,15 +1,19 @@
 import { useWallpaper } from "@/features/appearance";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import ChatSidebar from "../components/ChatSidebar";
 import { ChatHeader } from "../components/ChatHeader";
 import { ChatComposer, type ChatComposerHandle } from "../components/ChatComposer";
 import { ChatDropZone } from "../components/ChatDropZone";
+import { ConnectionBanner } from "../components/ConnectionBanner";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import MessageList from "../components/MessageList";
 import { useActiveConversation } from "../hooks/useActiveConversation";
 
 export default function ChatPage() {
+    useDocumentTitle();
     const { frameStyle } = useWallpaper();
     const composerRef = useRef<ChatComposerHandle>(null);
+    const [sendRevision, setSendRevision] = useState(0);
     const {
         activeConversation, peerUserId, isResolvingPeer, peerLookupError, retryPeerLookup, isLargeScreen, messagesQuery,
     } = useActiveConversation();
@@ -21,6 +25,7 @@ export default function ChatPage() {
                 <ChatDropZone conversationId={activeConversation?.id ?? null} enabled={Boolean(activeConversation)} visible={isLargeScreen || Boolean(peerUserId)}
                     onFile={(file) => composerRef.current?.stageAttachment(file)}>
                     <ChatHeader activeConversation={activeConversation} peerUserId={peerUserId} isLargeScreen={isLargeScreen} />
+                    <ConnectionBanner />
                     {isResolvingPeer ? (
                         <p role="status" className="p-4 text-center text-sm text-muted">Loading conversation...</p>
                     ) : peerLookupError ? (
@@ -34,6 +39,7 @@ export default function ChatPage() {
                             peerUserId={activeConversation?.id ?? null}
                             peerName={activeConversation?.peer.name ?? ""}
                             peer={activeConversation?.peer}
+                            sendRevision={sendRevision}
                             messages={activeConversation?.messages ?? []}
                             isLoading={messagesQuery.isPending}
                             error={messagesQuery.error}
@@ -45,7 +51,8 @@ export default function ChatPage() {
                             onLoadUntilMessage={messagesQuery.loadUntilMessage}
                         />
                     )}
-                    {activeConversation && <ChatComposer ref={composerRef} key={activeConversation.id} peerUserId={activeConversation.id} peerName={activeConversation.peer.name} />}
+                    {activeConversation && <ChatComposer ref={composerRef} key={activeConversation.id} peerUserId={activeConversation.id} peerName={activeConversation.peer.name}
+                        onSent={() => setSendRevision((revision) => revision + 1)} />}
                 </ChatDropZone>
             </div>
         </div>
