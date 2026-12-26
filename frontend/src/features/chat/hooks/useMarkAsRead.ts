@@ -20,7 +20,6 @@ export function useMarkAsRead(peerId: string | null, isNearBottom: boolean, mess
         message.kind === "confirmed" && message.role === "them" && !message.readAt)?.id;
     const key = viewerId && peerId && visible && isNearBottom && boundary
         ? JSON.stringify([viewerId, peerId, boundary]) : "";
-    if (attempt.key !== key) setAttempt({ key, count: 0 });
     const retry = attempt.key === key ? attempt.count : 0;
 
     useEffect(() => {

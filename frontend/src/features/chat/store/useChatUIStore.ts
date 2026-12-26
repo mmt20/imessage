@@ -1,12 +1,20 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { SidebarTab } from "../types";
+import type { ReplyPreview, SidebarTab } from "../types";
+
+export interface EditingTarget { messageId: string; text: string; originalText: string; hasMedia: boolean }
 
 interface ChatUIStore {
     isSoundEnabled: boolean;
     sidebarTab: SidebarTab;
     searchQuery: string;
     drafts: Record<string, string>;
+    replyTargets: Record<string, ReplyPreview>;
+    editingTargets: Record<string, EditingTarget>;
+    setEditingTarget: (peerUserId: string, target: EditingTarget) => void;
+    clearEditingTarget: (peerUserId: string) => void;
+    setEditingText: (peerUserId: string, text: string) => void;
+    setReplyTarget: (peerUserId: string, reply: ReplyPreview | null) => void;
     setSoundEnabled: (enabled: boolean) => void;
     setSidebarTab: (tab: SidebarTab) => void;
     setSearchQuery: (query: string) => void;
@@ -21,6 +29,30 @@ export const useChatUIStore = create<ChatUIStore>()(persist(
         sidebarTab: "chats",
         searchQuery: "",
         drafts: {},
+        replyTargets: {},
+        editingTargets: {},
+        setEditingTarget: (id, target) => set((state) => {
+            const replyTargets = { ...state.replyTargets };
+            delete replyTargets[id];
+            return { editingTargets: { ...state.editingTargets, [id]: target }, replyTargets };
+        }),
+        clearEditingTarget: (id) => set((state) => {
+            const editingTargets = { ...state.editingTargets };
+            delete editingTargets[id];
+            return { editingTargets };
+        }),
+        setEditingText: (id, text) => set((state) => {
+            const target = state.editingTargets[id];
+            return target ? { editingTargets: { ...state.editingTargets, [id]: { ...target, text } } } : state;
+        }),
+        setReplyTarget: (id, reply) => set((state) => {
+            const replyTargets = { ...state.replyTargets };
+            if (reply) replyTargets[id] = reply;
+            else delete replyTargets[id];
+            const editingTargets = { ...state.editingTargets };
+            if (reply) delete editingTargets[id];
+            return { replyTargets, editingTargets };
+        }),
         setSoundEnabled: (isSoundEnabled) => set({ isSoundEnabled }),
         setSidebarTab: (sidebarTab) => set({ sidebarTab }),
         setSearchQuery: (searchQuery) => set({ searchQuery }),
@@ -30,7 +62,7 @@ export const useChatUIStore = create<ChatUIStore>()(persist(
             delete drafts[id];
             return { drafts };
         }),
-        resetTransientState: () => set({ searchQuery: "", drafts: {} }),
+        resetTransientState: () => set({ searchQuery: "", drafts: {}, replyTargets: {}, editingTargets: {} }),
     }),
     {
         name: "chat-ui-store",

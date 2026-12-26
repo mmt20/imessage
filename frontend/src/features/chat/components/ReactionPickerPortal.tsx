@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { useFloatingPortal } from "../hooks/useFloatingPortal";
 import type { AllowedReaction } from "../types";
 import { ReactionPicker } from "./ReactionPicker";
 
@@ -14,46 +15,32 @@ interface ReactionPickerPortalProps {
 
 export function ReactionPickerPortal({ anchor, own, hasMedia, selected, onSelect, onClose }: ReactionPickerPortalProps) {
     const popup = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => {
-        const target = anchor.current;
-        const panel = popup.current;
-        if (!target || !panel) return;
-        const position = () => {
-            const rect = target.getBoundingClientRect();
-            const scroller = target.closest("[data-chat-scroll]")?.getBoundingClientRect();
-            if (scroller && (rect.bottom <= scroller.top || rect.top >= scroller.bottom)) {
-                onClose();
-                return;
-            }
-            const { width, height } = panel.getBoundingClientRect();
-            const gap = 6;
-            const edge = 8;
-            const below = rect.bottom + gap;
-            const above = rect.top - height - gap;
-            const preferBelow = hasMedia || above < edge;
-            const top = preferBelow && below + height <= window.innerHeight - edge
-                ? below : above >= edge ? above : Math.min(below, window.innerHeight - height - edge);
-            const left = own ? rect.right - width : rect.left;
-            panel.style.top = `${Math.max(edge, top)}px`;
-            panel.style.left = `${Math.max(edge, Math.min(left, window.innerWidth - width - edge))}px`;
-            panel.style.visibility = "visible";
+    const computePosition = useCallback((rect: DOMRect, panelRect: DOMRect) => {
+        const { width, height } = panelRect;
+        const gap = 6;
+        const edge = 8;
+        const below = rect.bottom + gap;
+        const above = rect.top - height - gap;
+        const preferBelow = hasMedia || above < edge;
+        const top = preferBelow && below + height <= window.innerHeight - edge
+            ? below : above >= edge ? above : Math.min(below, window.innerHeight - height - edge);
+        const left = own ? rect.right - width : rect.left;
+        return {
+            top: Math.max(edge, top),
+            left: Math.max(edge, Math.min(left, window.innerWidth - width - edge)),
         };
-        const onPointerDown = (event: PointerEvent) => {
-            const node = event.target;
-            if (node instanceof Node && !target.contains(node) && !panel.contains(node)) onClose();
-        };
-        position();
-        const first = panel.querySelector<HTMLButtonElement>("button[aria-pressed='true']") ?? panel.querySelector<HTMLButtonElement>("button");
-        first?.focus({ preventScroll: true });
-        window.addEventListener("scroll", position, true);
-        window.addEventListener("resize", position);
-        document.addEventListener("pointerdown", onPointerDown);
-        return () => {
-            window.removeEventListener("scroll", position, true);
-            window.removeEventListener("resize", position);
-            document.removeEventListener("pointerdown", onPointerDown);
-        };
-    }, [anchor, own, hasMedia, onClose]);
+    }, [own, hasMedia]);
+    const getInitialFocus = useCallback((panel: HTMLElement) =>
+        panel.querySelector<HTMLButtonElement>("button[aria-pressed='true']") ?? panel.querySelector<HTMLButtonElement>("button"),
+    []);
+    useFloatingPortal({
+        open: true,
+        anchorRef: anchor,
+        panelRef: popup,
+        onClose,
+        computePosition,
+        getInitialFocus,
+    });
 
     return createPortal(
         <div ref={popup} data-reaction-picker className="fixed z-50 invisible motion-safe:animate-[chat-control-in_160ms_ease-out]">

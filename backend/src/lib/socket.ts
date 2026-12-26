@@ -1,6 +1,8 @@
 import express from "express";
 import http from "http";
+import { verifyToken } from "@clerk/express";
 import { Server } from "socket.io";
+import User from "../models/user.model.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -13,9 +15,41 @@ function emitToUser<T>(userId: string, event: string, payload: T) {
     io.to(userId).emit(event, payload);
 }
 
+io.use(async (socket, next) => {
+    const token: unknown = socket.handshake.auth?.token;
+    if (typeof token !== "string" || !token.trim()) {
+        next(new Error("Unauthorized"));
+        return;
+    }
+    const secretKey = process.env.CLERK_SECRET_KEY;
+    if (!secretKey) {
+        next(new Error("Server auth is not configured"));
+        return;
+    }
+    try {
+        const payload = await verifyToken(token, { secretKey });
+        if (!payload?.sub) {
+            next(new Error("Unauthorized"));
+            return;
+        }
+        const user = await User.findOne({ clerkId: payload.sub }).select("_id").lean<{ _id: unknown }>();
+        if (!user) {
+            next(new Error("User profile is not synced yet"));
+            return;
+        }
+        socket.data.userId = String(user._id);
+        next();
+    } catch {
+        next(new Error("Unauthorized"));
+    }
+});
+
 io.on("connection", (socket) => {
-    const userId = socket.handshake.query.userId as string;
-    if (!userId) return;
+    const userId = socket.data.userId as string | undefined;
+    if (!userId) {
+        socket.disconnect(true);
+        return;
+    }
     void socket.join(userId);
     const sockets = userSockets.get(userId) ?? new Set<string>();
     const wasOffline = sockets.size === 0;

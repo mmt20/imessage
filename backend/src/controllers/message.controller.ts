@@ -2,12 +2,16 @@ import { Request, Response } from "express";
 import mongoose from "mongoose";
 import User from "../models/user.model.js";
 import Message from "../models/message.model.js";
-import { deleteChatMedia, hasImageKitConfig, uploadChatMedia } from "../lib/imagekit.js";
+import { hasImageKitConfig, uploadChatMedia } from "../lib/imagekit.js";
+import MediaAsset from "../models/mediaAsset.model.js";
+import { cleanUpUnusedUpload } from "../lib/mediaCleanup.js";
+import { acquireLiveMessageGuard, MessageGuardError } from "../lib/messageManagement.js";
 import {
     decodeHistoryCursor, DEFAULT_HISTORY_LIMIT, encodeHistoryCursor, fingerprintFile,
     matchesSendPayload, MAX_HISTORY_LIMIT,
 } from "../lib/messageHistory.js";
 import { emitToUser } from "../lib/socket.js";
+import { loadReplyOriginals, resolveReplyPreviewsForViewer, withReplyPreviews } from "../lib/messageReplies.js";
 
 export async function getUsersForSidebar(req: Request, res: Response) {
     try {
@@ -30,7 +34,7 @@ export async function getConversationsForSidebar(req: Request, res: Response) {
         const loggedInUserId = req.user?._id;
         const conversations = await Message.aggregate([
             // 1. Keep only the messages I sent or received.
-            { $match: { $or: [{ senderId: loggedInUserId }, { receiverId: loggedInUserId }] } },
+            { $match: { $or: [{ senderId: loggedInUserId }, { receiverId: loggedInUserId }], deletedFor: { $ne: loggedInUserId } } },
             // Sort first so the first message in each group is the latest.
             { $sort: { createdAt: -1, _id: -1 } },
             // 2. Collapse messages into one row per chat partner.
@@ -41,7 +45,7 @@ export async function getConversationsForSidebar(req: Request, res: Response) {
                     lastMessage: { $first: "$$ROOT" },
                     // Count only unread messages received by the current user.
                     unreadCount: { $sum: { $cond: [
-                        { $and: [{ $eq: ["$receiverId", loggedInUserId] }, { $eq: [{ $ifNull: ["$readAt", null] }, null] }] },
+                        { $and: [{ $eq: ["$receiverId", loggedInUserId] }, { $eq: [{ $ifNull: ["$readAt", null] }, null] }, { $eq: [{ $ifNull: ["$unsentAt", null] }, null] }] },
                         1, 0,
                     ] } },
                 },
@@ -57,7 +61,7 @@ export async function getConversationsForSidebar(req: Request, res: Response) {
                 _id: 0,
                 user: { _id: 1, email: 1, fullName: 1, profilePic: 1 },
                 lastMessage: { _id: 1, senderId: 1, receiverId: 1, text: 1, image: 1, video: 1,
-                    clientMessageId: 1, createdAt: 1, readAt: 1 },
+                    clientMessageId: 1, createdAt: 1, readAt: 1, editedAt: 1, editVersion: 1, unsentAt: 1, isForwarded: 1 },
                 unreadCount: 1,
             } },
         ]);
@@ -82,18 +86,18 @@ export async function markMessagesAsRead(req: Request, res: Response) {
             typeof upToMessageId !== "string" || !mongoose.isValidObjectId(upToMessageId)) {
             return res.status(400).json({ message: "A valid peer and message boundary are required" });
         }
-        const boundary = await Message.findOne({ _id: upToMessageId, senderId: peerId, receiverId: myId })
+        const boundary = await Message.findOne({ _id: upToMessageId, senderId: peerId, receiverId: myId, deletedFor: { $ne: myId } })
             .select("_id createdAt").lean<{ _id: mongoose.Types.ObjectId; createdAt: Date }>();
         if (!boundary) return res.status(404).json({ message: "Message boundary not found" });
         const readAt = new Date();
         const result = await Message.updateMany({
-            senderId: peerId, receiverId: myId, readAt: null,
+            senderId: peerId, receiverId: myId, readAt: null, unsentAt: null, deletedFor: { $ne: myId },
             $or: [
                 { createdAt: { $lt: boundary.createdAt } },
                 { createdAt: boundary.createdAt, _id: { $lte: boundary._id } },
             ],
         }, { $set: { readAt } });
-        const remainingUnreadCount = await Message.countDocuments({ senderId: peerId, receiverId: myId, readAt: null });
+        const remainingUnreadCount = await Message.countDocuments({ senderId: peerId, receiverId: myId, readAt: null, unsentAt: null, deletedFor: { $ne: myId } });
         const event = {
             readerId: String(myId), peerId, readThroughMessageId: String(boundary._id),
             readThroughCreatedAt: boundary.createdAt.toISOString(), readAt: readAt.toISOString(), remainingUnreadCount,
@@ -119,6 +123,7 @@ export async function getMessages(req: Request, res: Response) {
         }
 
         const conversation = {
+            deletedFor: { $ne: myId },
             $or: [
                 { senderId: myId, receiverId: userToChatId },
                 { senderId: userToChatId, receiverId: myId },
@@ -128,7 +133,7 @@ export async function getMessages(req: Request, res: Response) {
         // Older clients still receive the complete ascending array.
         if (req.query.limit === undefined && req.query.cursor === undefined) {
             const messages = await Message.find(conversation).sort({ createdAt: 1, _id: 1 });
-            return res.status(200).json(messages);
+            return res.status(200).json(await withReplyPreviews(messages, myId));
         }
 
         const limit = req.query.limit === undefined ? DEFAULT_HISTORY_LIMIT : Number(req.query.limit);
@@ -152,7 +157,7 @@ export async function getMessages(req: Request, res: Response) {
         const page = rows.slice(0, limit);
         const oldest = page.at(-1);
         return res.status(200).json({
-            messages: page.reverse(),
+            messages: await withReplyPreviews(page.reverse(), myId),
             nextCursor: hasMore && oldest ? encodeHistoryCursor(oldest.createdAt, String(oldest._id)) : null,
         });
     } catch (error) {
@@ -180,8 +185,13 @@ export async function sendMessage(req: Request, res: Response) {
             return res.status(400).json({ message: "Invalid clientMessageId" });
         }
         const clientMessageId = typeof rawId === "string" ? rawId.trim() : undefined;
+        const rawReplyId: unknown = req.body?.replyToMessageId;
+        if (rawReplyId !== undefined && (typeof rawReplyId !== "string" || !mongoose.isValidObjectId(rawReplyId))) {
+            return res.status(400).json({ message: "Invalid reply message ID" });
+        }
+        const replyToMessageId = typeof rawReplyId === "string" ? rawReplyId.toLowerCase() : undefined;
         const attachmentFingerprint = req.file ? fingerprintFile(req.file.buffer) : null;
-        const payload = { receiverId, text, attachmentFingerprint };
+        const payload = { receiverId, text, attachmentFingerprint, replyToMessageId };
         const existingResponse = async () => {
             if (!clientMessageId) return false;
             const existing = await Message.findOne({ senderId, clientMessageId }).select("+attachmentFingerprint");
@@ -190,60 +200,91 @@ export async function sendMessage(req: Request, res: Response) {
                 receiverId: existing.receiverId,
                 text: existing.get("text") as string | undefined,
                 attachmentFingerprint: existing.get("attachmentFingerprint") as string | undefined,
+                replyToMessageId: existing.replyToMessageId,
             }, payload)) {
                 res.status(409).json({ message: "clientMessageId was already used for a different message" });
             } else {
-                res.status(200).json(existing);
+                const [message] = await withReplyPreviews([existing], senderId);
+                res.status(200).json(message);
             }
             return true;
         };
         if (await existingResponse()) return;
-
-        let imageUrl;
-        let videoUrl;
+        let imageUrl: string | undefined;
+        let videoUrl: string | undefined;
         let uploadedFileId: string | undefined;
 
-        if (req.file) {
-            if (!hasImageKitConfig()) {
-                return res.status(500).json({ message: "Media upload is not configured" });
-            }
-
-            const uploaded = await uploadChatMedia(req.file);
-            uploadedFileId = uploaded.fileId;
-            if (req.file.mimetype.startsWith("video/")) videoUrl = uploaded.url;
-            else imageUrl = uploaded.url;
-        }
-
-        const newMessage = new Message({
-            senderId,
-            receiverId,
-            text,
-            clientMessageId,
-            attachmentFingerprint: attachmentFingerprint ?? undefined,
-            image: imageUrl,
-            video: videoUrl,
-        });
-
+        let newMessage: InstanceType<typeof Message>;
         try {
-            await newMessage.save();
+            if (req.file && replyToMessageId) {
+                const available = await Message.exists({ _id: replyToMessageId, unsentAt: null,
+                    deletedFor: { $ne: senderId },
+                    $or: [{ senderId, receiverId }, { senderId: receiverId, receiverId: senderId }],
+                });
+                if (!available) throw new MessageGuardError("REPLY_UNAVAILABLE");
+            }
+            if (req.file) {
+                if (!hasImageKitConfig()) return res.status(500).json({ message: "Media upload is not configured" });
+                const uploaded = await uploadChatMedia(req.file);
+                uploadedFileId = uploaded.fileId;
+                if (req.file.mimetype.startsWith("video/")) videoUrl = uploaded.url;
+                else imageUrl = uploaded.url;
+            }
+            const insert = async (session?: mongoose.ClientSession) => {
+                if (replyToMessageId && session) {
+                    const original = await acquireLiveMessageGuard({
+                        _id: replyToMessageId, deletedFor: { $ne: senderId },
+                        $or: [{ senderId, receiverId }, { senderId: receiverId, receiverId: senderId }],
+                    }, session);
+                    if (!original) throw new MessageGuardError("REPLY_UNAVAILABLE");
+                }
+                if (uploadedFileId && session) {
+                    await MediaAsset.create([{
+                        fileId: uploadedFileId, url: imageUrl ?? videoUrl,
+                        mediaKind: videoUrl ? "video" : "image", refCount: 1, status: "active",
+                    }], { session });
+                }
+                const message = new Message({ senderId, receiverId, text, clientMessageId, replyToMessageId,
+                    attachmentFingerprint: attachmentFingerprint ?? undefined, image: imageUrl, video: videoUrl,
+                    mediaFileId: uploadedFileId });
+                await message.save(session ? { session } : undefined);
+                return message;
+            };
+            if (uploadedFileId || replyToMessageId) {
+                const session = await mongoose.startSession();
+                try { newMessage = await session.withTransaction(() => insert(session)); }
+                finally { await session.endSession(); }
+            } else newMessage = await insert();
         } catch (error) {
-            // Validation fails before an insert is attempted.
-            if (uploadedFileId && error instanceof mongoose.Error.ValidationError) {
-                await deleteChatMedia(uploadedFileId);
+            if (uploadedFileId) {
+                if (!(error instanceof mongoose.mongo.MongoError && error.hasErrorLabel("UnknownTransactionCommitResult"))) {
+                    await cleanUpUnusedUpload({ fileId: uploadedFileId, url: imageUrl ?? videoUrl!, mediaKind: videoUrl ? "video" : "image" });
+                }
+                uploadedFileId = undefined;
+            }
+            if (error instanceof MessageGuardError && error.code === "REPLY_UNAVAILABLE") {
+                const original = await Message.findOne({ _id: replyToMessageId,
+                    $or: [{ senderId, receiverId }, { senderId: receiverId, receiverId: senderId }],
+                }).select("unsentAt +deletedFor");
+                const hiddenForSender = original?.deletedFor?.some((id) => String(id) === String(senderId));
+                if (original?.unsentAt && !hiddenForSender) return res.status(409).json({ code: "MESSAGE_UNSENT", message: "Original message was unsent" });
+                return res.status(404).json({ code: "NOT_FOUND", message: "Original message is unavailable" });
             }
             if (clientMessageId && error instanceof mongoose.mongo.MongoServerError && error.code === 11000 &&
                 error.keyPattern?.clientMessageId) {
-                if (uploadedFileId) await deleteChatMedia(uploadedFileId);
                 if (await existingResponse()) return;
             }
             throw error;
         }
 
         // Notify both participants, including their other open tabs.
-        emitToUser(receiverId, "newMessage", newMessage);
-        emitToUser(String(senderId), "newMessage", newMessage);
+        const originals = await loadReplyOriginals([newMessage]);
+        const [message] = resolveReplyPreviewsForViewer([newMessage], originals, senderId);
+        const [recipientMessage] = resolveReplyPreviewsForViewer([newMessage], originals, receiverId);
+        emitToUser(receiverId, "newMessage", recipientMessage);
+        emitToUser(String(senderId), "newMessage", message);
 
-        res.status(201).json(newMessage);
+        res.status(201).json(message);
     } catch (error) {
         if (error instanceof Error) {
             console.error("Error in sendMessage:", error.message);

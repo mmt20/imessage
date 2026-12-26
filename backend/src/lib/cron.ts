@@ -1,6 +1,7 @@
 import { CronJob } from "cron";
 import http from "node:http";
 import https from "node:https";
+import { sweepPendingMediaDeletions } from "./mediaCleanup.js";
 
 // every 14 minutes send a GET request to the health endpoint
 const job = new CronJob("*/14 * * * *", function () {
@@ -15,6 +16,10 @@ const job = new CronJob("*/14 * * * *", function () {
             else console.log("GET request failed", res.statusCode);
         })
         .on("error", (e) => console.error("Error while sending request", e));
+});
+
+export const mediaCleanupJob = new CronJob("*/10 * * * *", function () {
+    void sweepPendingMediaDeletions();
 });
 
 export default job;

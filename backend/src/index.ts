@@ -5,12 +5,14 @@ import { connectDB } from "./lib/db.js";
 import { clerkMiddleware } from "@clerk/express";
 import fs from "fs";
 import path from "path";
-import job from "./lib/cron.js";
+import job, { mediaCleanupJob } from "./lib/cron.js";
+import { sweepPendingMediaDeletions } from "./lib/mediaCleanup.js";
 
 import clerkWebhook from "./webhooks/clerk.webhook.js";
 import authRoutes from "./routes/auth.routes.js";
 import messageRoutes from "./routes/message.routes.js";
 import { app, server } from "./lib/socket.js";
+import { errorHandler } from "./middleware/error.middleware.js";
 
 const PORT = process.env.PORT;
 const FRONTEND_URL = process.env.FRONTEND_URL;
@@ -46,9 +48,17 @@ if (fs.existsSync(publicDir)) {
     });
 }
 
-server.listen(PORT, () => {
-    connectDB();
-    console.log(`Server is up and running on port ${PORT}`);
+app.use(errorHandler);
 
-    if (process.env.NODE_ENV === "production") job.start();
-});
+async function startServer() {
+    await connectDB();
+    server.listen(PORT, () => {
+        console.log(`Server is up and running on port ${PORT}`);
+
+        void sweepPendingMediaDeletions();
+        mediaCleanupJob.start();
+        if (process.env.NODE_ENV === "production") job.start();
+    });
+}
+
+void startServer();

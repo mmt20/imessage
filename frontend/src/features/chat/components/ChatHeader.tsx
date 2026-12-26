@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { useIsUserOnline } from "@/features/auth";
 import { useNavigate } from "react-router";
 import { useChatUIStore } from "../store/useChatUIStore";
@@ -9,9 +10,19 @@ interface ChatHeaderProps {
     activeConversation: ActiveConversation | null;
     peerUserId: string | null;
     isLargeScreen: boolean;
+    searchButtonRef?: Ref<HTMLButtonElement>;
+    isSearchOpen?: boolean;
+    onToggleSearch?: () => void;
 }
 
-export function ChatHeader({ activeConversation, peerUserId, isLargeScreen }: ChatHeaderProps) {
+export function ChatHeader({
+    activeConversation,
+    peerUserId,
+    isLargeScreen,
+    searchButtonRef,
+    isSearchOpen = false,
+    onToggleSearch,
+}: ChatHeaderProps) {
     const navigate = useNavigate();
     const isOnline = useIsUserOnline(activeConversation?.id);
     const isSoundEnabled = useChatUIStore((state) => state.isSoundEnabled);
@@ -31,6 +42,9 @@ export function ChatHeader({ activeConversation, peerUserId, isLargeScreen }: Ch
                 isSoundEnabled={isSoundEnabled}
                 onToggleSound={() => setSoundEnabled(!isSoundEnabled)}
                 onClose={activeConversation ? closeChat : undefined}
+                searchButtonRef={searchButtonRef}
+                isSearchOpen={isSearchOpen}
+                onToggleSearch={activeConversation ? onToggleSearch : undefined}
             />
         </header>
     );

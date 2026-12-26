@@ -14,7 +14,6 @@ export function useScrollToBottom(peerUserId: string | null, messages: UIMessage
     const smoothTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [scrollState, setScrollState] = useState<{ peer: string | null; near: boolean }>({ peer: null, near: true });
     const [unseen, setUnseen] = useState<{ peer: string | null; ids: Set<string> }>(() => ({ peer: peerUserId, ids: new Set() }));
-    if (unseen.peer !== peerUserId) setUnseen({ peer: peerUserId, ids: new Set() });
     const previousPeer = useRef<string | null>(null);
     const previousLastId = useRef<string | undefined>(undefined);
     const lastMessage = messages.at(-1);
@@ -46,8 +45,9 @@ export function useScrollToBottom(peerUserId: string | null, messages: UIMessage
         const onMessage = (message: Message) => {
             if (message.senderId !== peerUserId || message.receiverId !== connection.viewerId || nearBottom.current) return;
             setUnseen((previous) => {
-                if (previous.ids.has(message._id)) return previous;
-                return { peer: peerUserId, ids: new Set([...previous.ids, message._id]) };
+                const currentIds = previous.peer === peerUserId ? previous.ids : new Set<string>();
+                if (currentIds.has(message._id)) return previous;
+                return { peer: peerUserId, ids: new Set([...currentIds, message._id]) };
             });
         };
         connection.socket.on("newMessage", onMessage);
@@ -74,38 +74,19 @@ export function useScrollToBottom(peerUserId: string | null, messages: UIMessage
         const content = contentRef.current;
         const element = scrollRef.current;
         if (!content || !element || !isReady || typeof ResizeObserver === "undefined") return;
-        const sizes = new Map<Element, { width: number; height: number }>();
+        let previousHeight = -1;
         const observer = new ResizeObserver((entries) => {
-            let changed = false;
-            for (const { target } of entries) {
-                const previous = sizes.get(target);
-                const { width, height } = target.getBoundingClientRect();
-                if (previous && (previous.width !== width || previous.height !== height)) changed = true;
-                sizes.set(target, { width, height });
-            }
+            const entry = entries[0];
+            if (!entry) return;
+            const height = entry.contentRect.height;
+            const changed = previousHeight !== -1 && previousHeight !== height;
+            previousHeight = height;
             if (!changed) return;
             if (smoothScrolling.current) pendingMediaResize.current = true;
             else if (nearBottom.current) element.scrollTop = element.scrollHeight;
         });
-        const syncMedia = () => {
-            const media = new Set(content.querySelectorAll("img, video"));
-            for (const target of sizes.keys()) {
-                if (!media.has(target as HTMLImageElement | HTMLVideoElement)) {
-                    observer.unobserve(target);
-                    sizes.delete(target);
-                }
-            }
-            for (const target of media) {
-                if (sizes.has(target)) continue;
-                const { width, height } = target.getBoundingClientRect();
-                sizes.set(target, { width, height });
-                observer.observe(target);
-            }
-        };
-        syncMedia();
-        const mutations = new MutationObserver(syncMedia);
-        mutations.observe(content, { childList: true, subtree: true });
-        return () => { mutations.disconnect(); observer.disconnect(); };
+        observer.observe(content);
+        return () => observer.disconnect();
     }, [peerUserId, isReady]);
 
     const scrollToBottom = useCallback(() => {

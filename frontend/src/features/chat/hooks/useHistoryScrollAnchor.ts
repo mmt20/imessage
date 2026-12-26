@@ -26,8 +26,7 @@ export function useHistoryScrollAnchor(
         if (!saved || !container) return;
         if (saved.peer !== peerUserId) { anchor.current = null; return; }
         if (saved.firstId === messages[0]?.id) return;
-        const item = Array.from(container.querySelectorAll<HTMLElement>("[data-history-message]"))
-            .find((element) => element.dataset.historyMessage === saved.id);
+        const item = container.querySelector<HTMLElement>(`[data-history-message="${CSS.escape(saved.id)}"]`);
         if (item) {
             const offset = item.getBoundingClientRect().top - container.getBoundingClientRect().top;
             container.scrollTop += offset - saved.offset;
