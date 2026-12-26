@@ -53,7 +53,7 @@ export function MessageRow({
             {showUnreadDivider && <NewMessagesDivider />}
             <div
                 data-history-message={message.id}
-                className={`${spacingClass} ${isHighlighted ? "rounded-xl ring-2 ring-accent" : ""}`}
+                className={`${spacingClass} ${isHighlighted ? "rounded-xl ring-2 ring-accent" : "chat-message-row"}`}
             >
                 <MessageBubble
                     message={message}
