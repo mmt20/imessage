@@ -8,19 +8,29 @@ import { getPreviewUrl } from "../lib/objectUrlRegistry";
 import { ReplyIcon } from "lucide-react";
 import { ReplyQuote } from "./ReplyQuote";
 import type { ReplyPreview } from "../types";
+import type { MessageGroupMeta } from "../lib/messageGrouping";
 
 const IMAGE_TRANSFORM = "q-80,w-640,f-auto";
 
-export function MessageBubble({ message, peerUserId, peerName, viewerId, onReply, onNavigate }: {
-    message: UIMessage; peerUserId: string; peerName: string; viewerId?: string;
+export function MessageBubble({ message, group, peerUserId, peerName, viewerId, onReply, onNavigate }: {
+    message: UIMessage; group: MessageGroupMeta; peerUserId: string; peerName: string; viewerId?: string;
     onReply: (reply: ReplyPreview) => void; onNavigate: (id: string) => void;
 }) {
     const isOwnMessage = message.role === "me";
+    const corners = isOwnMessage
+        ? group.isFirstInGroup && group.isLastInGroup ? "rounded-br-md"
+            : group.isFirstInGroup ? "rounded-br-sm"
+            : group.isLastInGroup ? "rounded-tr-sm rounded-br-md" : "rounded-r-sm"
+        : group.isFirstInGroup && group.isLastInGroup ? "rounded-bl-md"
+            : group.isFirstInGroup ? "rounded-bl-sm"
+            : group.isLastInGroup ? "rounded-tl-sm rounded-bl-md" : "rounded-l-sm";
+    const showTime = group.isLastInGroup || Boolean(message.status);
 
     const bubble = (
             <div
-                className={`min-w-0 rounded-2xl px-3 py-2 text-[15px] leading-snug sm:px-3.5 ${message.status === "sending" ? "opacity-70" : ""} ${
-                    isOwnMessage ? "rounded-br-md bg-accent text-accent-foreground" : "rounded-bl-md bg-surface"
+                title={!showTime ? message.time : undefined}
+                className={`min-w-0 rounded-2xl ${corners} px-3 py-2 text-[15px] leading-snug sm:px-3.5 ${message.status === "sending" ? "opacity-70" : ""} ${
+                    isOwnMessage ? "bg-accent text-accent-foreground" : "bg-surface"
                 }`}
             >
                 {message.replyTo && <div className="mb-2">
@@ -38,13 +48,13 @@ export function MessageBubble({ message, peerUserId, peerName, viewerId, onReply
                 ) : null}
                 {message.videoUrl ? <MessageVideo src={message.videoUrl} /> : null}
                 {message.text ? <p className="whitespace-pre-wrap wrap-break-word">{message.text}</p> : null}
-                <p
+                {showTime ? <p
                     className={`mt-1 text-[11px] tabular-nums ${
                         isOwnMessage ? "text-accent-foreground/75" : "text-muted"
                     }`}
                 >
                     {message.status === "sending" ? "Sending..." : message.status === "failed" ? "Not sent" : message.time}
-                </p>
+                </p> : <span className="sr-only">{message.time}</span>}
                 {message.kind === "pending" && message.status === "failed" && (
                     <FailedMessageActions message={message} peerUserId={peerUserId} />
                 )}

@@ -29,6 +29,7 @@ export default function ChatPage() {
                             key={activeConversation?.id ?? "empty"}
                             peerUserId={activeConversation?.id ?? null}
                             peerName={activeConversation?.peer.name ?? ""}
+                            peer={activeConversation?.peer}
                             messages={activeConversation?.messages ?? []}
                             isLoading={messagesQuery.isPending}
                             error={messagesQuery.error}

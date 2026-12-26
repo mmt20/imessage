@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
 import { toast } from "react-hot-toast";
 import { getDateGroupKey } from "@/shared/lib/date";
-import type { UIMessage } from "../types";
+import type { Peer, UIMessage } from "../types";
 import { useScrollToBottom } from "../hooks/useScrollToBottom";
 import { useHistoryScrollAnchor } from "../hooks/useHistoryScrollAnchor";
 import { useMarkAsRead } from "../hooks/useMarkAsRead";
@@ -14,10 +14,13 @@ import { MessageListSkeleton } from "./MessageListSkeleton";
 import { MessageDateSeparator } from "./MessageDateSeparator";
 import { TypingIndicatorBubble } from "./TypingIndicatorBubble";
 import { JumpToBottomButton } from "./JumpToBottomButton";
+import { EmptyConversationGreeting } from "./EmptyConversationGreeting";
+import { computeMessageGroups } from "../lib/messageGrouping";
 
 interface MessageListProps {
     peerUserId: string | null;
     peerName: string;
+    peer?: Peer;
     messages: UIMessage[];
     isLoading: boolean;
     error: unknown;
@@ -29,7 +32,7 @@ interface MessageListProps {
     onLoadUntilMessage: (id: string, signal: AbortSignal) => Promise<boolean>;
 }
 
-export default function MessageList({ peerUserId, peerName, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder, onLoadUntilMessage }: MessageListProps) {
+export default function MessageList({ peerUserId, peerName, peer, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder, onLoadUntilMessage }: MessageListProps) {
     const { scrollRef, contentRef, onScroll, isNearBottom, unseenCount, scrollToBottom } = useScrollToBottom(peerUserId, messages, !isLoading && !error);
     const isTyping = useIsUserTyping(peerUserId);
     const viewerId = useChatViewerId();
@@ -66,6 +69,7 @@ export default function MessageList({ peerUserId, peerName, messages, isLoading,
         }
     };
     const confirmedById = new Map(messages.filter((message) => message.kind === "confirmed").map((message) => [message.id, message]));
+    const groups = computeMessageGroups(messages);
     useMarkAsRead(peerUserId, isNearBottom, messages);
     const lastReadId = [...messages].reverse().find((message) => message.kind === "confirmed" && message.role === "me" && message.readAt)?.id;
     const { captureAnchor, updateAnchorOnScroll } = useHistoryScrollAnchor(scrollRef, peerUserId, messages, isLoadingOlder);
@@ -85,7 +89,8 @@ export default function MessageList({ peerUserId, peerName, messages, isLoading,
             ) : (
                 <>
                 <div ref={scrollRef} data-chat-scroll onScroll={handleScroll} className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-3 sm:px-3 sm:py-4">
-                    <div ref={contentRef} className="flex min-w-0 flex-col gap-1">
+                    <div ref={contentRef} className="flex min-w-0 flex-1 flex-col">
+                    {messages.length === 0 && !hasOlder && peer && !isTyping && <EmptyConversationGreeting peer={peer} />}
                     {hasOlder && (
                         <div className="py-2 text-center">
                             <button type="button" disabled={isLoadingOlder} className="cursor-pointer text-sm text-accent underline disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-accent"
@@ -106,8 +111,8 @@ export default function MessageList({ peerUserId, peerName, messages, isLoading,
                         return (
                             <Fragment key={message.id}>
                                 {group !== previousGroup && <MessageDateSeparator date={message.createdAt} />}
-                                <div data-history-message={message.id} className={target?.id === message.id ? "rounded-xl ring-2 ring-accent" : undefined}>
-                                    <MessageBubble message={resolved} peerUserId={peerUserId} peerName={peerName} viewerId={viewerId}
+                                <div data-history-message={message.id} className={`${groups[index].isFirstInGroup ? (group !== previousGroup ? "" : "mt-3") : "mt-0.5"} ${target?.id === message.id ? "rounded-xl ring-2 ring-accent" : ""}`}>
+                                    <MessageBubble message={resolved} group={groups[index]} peerUserId={peerUserId} peerName={peerName} viewerId={viewerId}
                                         onReply={(reply) => useChatUIStore.getState().setReplyTarget(peerUserId, reply)}
                                         onNavigate={(id) => { void navigateToMessage(id); }} />
                                     {message.id === lastReadId && <p className="pr-2 text-right text-xs text-muted" title={message.readAt ?? undefined}>Read</p>}
