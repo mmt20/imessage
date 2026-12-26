@@ -84,3 +84,5 @@ export function DeleteMessageModal({ target, onClose, onExpireUnsend }: {
         </Modal.Backdrop>
     );
 }
+
+export default DeleteMessageModal;

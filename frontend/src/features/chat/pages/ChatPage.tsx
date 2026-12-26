@@ -1,11 +1,10 @@
 import { useWallpaper } from "@/features/appearance";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import ChatSidebar from "../components/ChatSidebar";
 import { ChatHeader } from "../components/ChatHeader";
 import { ChatComposer, type ChatComposerHandle } from "../components/ChatComposer";
 import { ChatDropZone } from "../components/ChatDropZone";
 import { ConnectionBanner } from "../components/ConnectionBanner";
-import { ConversationSearchBar } from "../components/ConversationSearchBar";
 import { PinnedMessageBanner } from "../components/PinnedMessageBanner";
 import { useChatViewerId } from "../hooks/useChatViewerId";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -14,6 +13,8 @@ import MessageList, { type MessageListHandle } from "../components/MessageList";
 import { MessageListLoadingStatus } from "../components/MessageListSkeleton";
 import { useActiveConversation } from "../hooks/useActiveConversation";
 import { useChatUIStore } from "../store/useChatUIStore";
+
+const ConversationSearchBar = lazy(() => import("../components/ConversationSearchBar"));
 
 export default function ChatPage() {
     useDocumentTitle();
@@ -58,17 +59,19 @@ export default function ChatPage() {
                     />
                     <ConnectionBanner />
                     {activeConversation && isSearchOpen && (
-                        <ConversationSearchBar
-                            key={`search:${activeConversation.id}`}
-                            peerUserId={activeConversation.id}
-                            peerName={activeConversation.peer.name}
-                            viewerId={viewerId}
-                            onJump={(id) => messageListRef.current?.navigateToMessage(
-                                id,
-                                "Message is too old to jump to (beyond 500 recent messages)",
-                            )}
-                            onClose={closeSearch}
-                        />
+                        <Suspense fallback={null}>
+                            <ConversationSearchBar
+                                key={`search:${activeConversation.id}`}
+                                peerUserId={activeConversation.id}
+                                peerName={activeConversation.peer.name}
+                                viewerId={viewerId}
+                                onJump={(id) => messageListRef.current?.navigateToMessage(
+                                    id,
+                                    "Message is too old to jump to (beyond 500 recent messages)",
+                                )}
+                                onClose={closeSearch}
+                            />
+                        </Suspense>
                     )}
                     {activeConversation && pinnedMessage && (
                         <PinnedMessageBanner

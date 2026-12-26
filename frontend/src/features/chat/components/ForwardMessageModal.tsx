@@ -243,3 +243,5 @@ export function ForwardMessageModal({ target, onClose }: {
         </Modal.Backdrop>
     );
 }
+
+export default ForwardMessageModal;

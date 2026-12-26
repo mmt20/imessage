@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type UIEvent } from "react";
+import { Fragment, lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type UIEvent } from "react";
 import { toast } from "react-hot-toast";
 import { getDateGroupKey } from "@/shared/lib/date";
 import type { Peer, UIMessage } from "../types";
@@ -9,8 +9,11 @@ import { useChatViewerId } from "../hooks/useChatViewerId";
 import { useIsUserTyping } from "../store/useTypingStore";
 import { useChatUIStore } from "../store/useChatUIStore";
 import { MessageBubble } from "./MessageBubble";
-import { DeleteMessageModal, type DeleteMessageTarget } from "./DeleteMessageModal";
-import { ForwardMessageModal, type ForwardMessageTarget } from "./ForwardMessageModal";
+import type { DeleteMessageTarget } from "./DeleteMessageModal";
+import type { ForwardMessageTarget } from "./ForwardMessageModal";
+
+const DeleteMessageModal = lazy(() => import("./DeleteMessageModal"));
+const ForwardMessageModal = lazy(() => import("./ForwardMessageModal"));
 import { NoConversationPlaceholder } from "./NoConversationPlaceholder";
 import { MessageListSkeleton } from "./MessageListSkeleton";
 import { MessageDateSeparator } from "./MessageDateSeparator";
@@ -173,15 +176,23 @@ export default function MessageList({ ref, peerUserId, peerName, peer, sendRevis
                 {!isNearBottom && <JumpToBottomButton count={unseenCount} onClick={scrollToBottom} />}
                 </>
             )}
-            <DeleteMessageModal
-                target={activeDeleteTarget}
-                onClose={() => setDeleteTarget(null)}
-                onExpireUnsend={() => setDeleteTarget((current) => current ? { ...current, canUnsend: false } : null)}
-            />
-            <ForwardMessageModal
-                target={activeForwardTarget}
-                onClose={() => setForwardTarget(null)}
-            />
+            {activeDeleteTarget && (
+                <Suspense fallback={null}>
+                    <DeleteMessageModal
+                        target={activeDeleteTarget}
+                        onClose={() => setDeleteTarget(null)}
+                        onExpireUnsend={() => setDeleteTarget((current) => current ? { ...current, canUnsend: false } : null)}
+                    />
+                </Suspense>
+            )}
+            {activeForwardTarget && (
+                <Suspense fallback={null}>
+                    <ForwardMessageModal
+                        target={activeForwardTarget}
+                        onClose={() => setForwardTarget(null)}
+                    />
+                </Suspense>
+            )}
         </div>
     );
 }

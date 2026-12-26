@@ -279,3 +279,5 @@ export function ConversationSearchBar({
         </div>
     );
 }
+
+export default ConversationSearchBar;

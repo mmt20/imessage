@@ -18,6 +18,16 @@ function subscribeNetwork(callback: () => void) {
     };
 }
 
+function clearChatRuntimeState(queryClient: ReturnType<typeof useQueryClient>, resetPresence: () => void) {
+    queryClient.removeQueries({ queryKey: ["chat"] });
+    resetPresence();
+    useChatUIStore.getState().resetTransientState();
+    revokeAllPreviewUrls();
+    clearSocketMessageBuffers();
+    resetReactionState(queryClient);
+    clearMessageMutations(queryClient);
+}
+
 export function SocketBridge({ children }: PropsWithChildren) {
     const { isLoaded, isSignedIn, userId: clerkUserId, getToken } = useAuth();
     const { data: authUser } = useAuthUser();
@@ -37,26 +47,16 @@ export function SocketBridge({ children }: PropsWithChildren) {
 
     useEffect(() => {
         if (!isLoaded) return;
-        if (!isSignedIn) {
-            queryClient.clear();
-            resetPresence();
-            useChatUIStore.getState().resetTransientState();
-            revokeAllPreviewUrls();
-            clearSocketMessageBuffers();
-            resetReactionState(queryClient);
-            clearMessageMutations(queryClient);
-        } else if (clerkUserId && previousClerkId.current && clerkUserId !== previousClerkId.current) {
+        if (clerkUserId && previousClerkId.current && clerkUserId !== previousClerkId.current) {
             queryClient.removeQueries({ queryKey: authKeys.me(previousClerkId.current), exact: true });
-            queryClient.removeQueries({ queryKey: ["chat"] });
-            resetPresence();
-            useChatUIStore.getState().resetTransientState();
-            revokeAllPreviewUrls();
-            clearSocketMessageBuffers();
-            resetReactionState(queryClient);
-            clearMessageMutations(queryClient);
+            clearChatRuntimeState(queryClient, resetPresence);
         }
         previousClerkId.current = isSignedIn ? clerkUserId ?? null : null;
     }, [isLoaded, isSignedIn, clerkUserId, queryClient, resetPresence]);
+
+    useEffect(() => () => {
+        clearChatRuntimeState(queryClient, resetPresence);
+    }, [queryClient, resetPresence]);
 
     useEffect(() => {
         if (!viewerId) return;
@@ -108,3 +108,5 @@ export function SocketBridge({ children }: PropsWithChildren) {
         <SocketConnectionContext.Provider value={currentConnection}>{children}</SocketConnectionContext.Provider>
     </SocketStatusContext.Provider>;
 }
+
+export default SocketBridge;
