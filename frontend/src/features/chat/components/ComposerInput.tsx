@@ -18,6 +18,7 @@ export function ComposerInput({ text, onTextChange, onSend, disabled = false, ha
                 placeholder="iMessage"
                 aria-label="Message"
                 rows={1}
+                maxLength={5000}
                 value={text}
                 disabled={disabled}
                 onChange={(event) => onTextChange(event.currentTarget.value)}

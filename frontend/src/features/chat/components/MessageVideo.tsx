@@ -23,9 +23,12 @@ export function MessageVideo({ src }: { src: string }) {
         <video
             src={optimizedSrc}
             poster={posterSrc}
+            width={640}
+            height={360}
             controls
             playsInline
             preload="metadata"
+            {...({ loading: "lazy" } as Record<string, unknown>)}
             className="mb-1.5 max-h-52 max-w-full rounded-lg object-contain sm:max-h-64 sm:rounded-xl"
         />
     );

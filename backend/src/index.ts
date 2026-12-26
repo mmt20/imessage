@@ -11,6 +11,7 @@ import clerkWebhook from "./webhooks/clerk.webhook.js";
 import authRoutes from "./routes/auth.routes.js";
 import messageRoutes from "./routes/message.routes.js";
 import { app, server } from "./lib/socket.js";
+import { errorHandler } from "./middleware/error.middleware.js";
 
 const PORT = process.env.PORT;
 const FRONTEND_URL = process.env.FRONTEND_URL;
@@ -46,9 +47,15 @@ if (fs.existsSync(publicDir)) {
     });
 }
 
-server.listen(PORT, () => {
-    connectDB();
-    console.log(`Server is up and running on port ${PORT}`);
+app.use(errorHandler);
 
-    if (process.env.NODE_ENV === "production") job.start();
-});
+async function startServer() {
+    await connectDB();
+    server.listen(PORT, () => {
+        console.log(`Server is up and running on port ${PORT}`);
+
+        if (process.env.NODE_ENV === "production") job.start();
+    });
+}
+
+void startServer();

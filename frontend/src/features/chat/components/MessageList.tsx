@@ -40,8 +40,7 @@ export default function MessageList({ peerUserId, peerName, messages, isLoading,
     useLayoutEffect(() => {
         if (!target || scrolledTarget.current === target || !scrollRef.current) return;
         const container = scrollRef.current;
-        const item = Array.from(container.querySelectorAll<HTMLElement>("[data-history-message]"))
-            .find((element) => element.dataset.historyMessage === target.id);
+        const item = container.querySelector<HTMLElement>(`[data-history-message="${CSS.escape(target.id)}"]`);
         if (!item) return;
         const bounds = item.getBoundingClientRect();
         const viewport = container.getBoundingClientRect();

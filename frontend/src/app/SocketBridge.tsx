@@ -10,7 +10,7 @@ import {
 } from "@/features/chat";
 
 export function SocketBridge({ children }: PropsWithChildren) {
-    const { isLoaded, isSignedIn, userId: clerkUserId } = useAuth();
+    const { isLoaded, isSignedIn, userId: clerkUserId, getToken } = useAuth();
     const { data: authUser } = useAuthUser();
     const viewerId = isSignedIn ? authUser?._id : undefined;
     const queryClient = useQueryClient();
@@ -18,6 +18,11 @@ export function SocketBridge({ children }: PropsWithChildren) {
     const resetPresence = usePresenceStore((state) => state.resetPresence);
     const [connection, setConnection] = useState<SocketConnection | null>(null);
     const previousClerkId = useRef<string | null>(null);
+    const getTokenRef = useRef(getToken);
+
+    useEffect(() => {
+        getTokenRef.current = getToken;
+    }, [getToken]);
 
     useEffect(() => {
         if (!isLoaded) return;
@@ -42,14 +47,19 @@ export function SocketBridge({ children }: PropsWithChildren) {
 
     useEffect(() => {
         if (!viewerId) return;
-        const socket = createSocket(viewerId);
+        const socket = createSocket(() => getTokenRef.current());
         const onConnect = () => setConnection({ socket, viewerId });
         const onDisconnect = () => resetPresence();
+        const onConnectError = (error: Error) => {
+            if (import.meta.env.DEV) console.warn("Socket connection failed:", error.message);
+        };
         socket.on("connect", onConnect);
         socket.on("disconnect", onDisconnect);
+        socket.on("connect_error", onConnectError);
         socket.on("getOnlineUsers", setOnlineUsers);
         return () => {
             setConnection(null);
+            socket.off("connect_error", onConnectError);
             socket.off("getOnlineUsers", setOnlineUsers);
             socket.removeAllListeners();
             socket.io.removeAllListeners();

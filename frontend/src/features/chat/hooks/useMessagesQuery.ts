@@ -13,6 +13,8 @@ interface HistoryState {
     loadedOlder: boolean;
 }
 
+const MAX_JUMP_PAGES = 10;
+
 export function useMessagesQuery(peerUserId?: string) {
     const viewerId = useChatViewerId();
     const queryClient = useQueryClient();
@@ -21,7 +23,6 @@ export function useMessagesQuery(peerUserId?: string) {
     const inFlight = useRef(new Map<string, Promise<void>>());
     const query = useQuery({
         queryKey: chatKeys.messages(viewerId ?? "", peerUserId ?? ""),
-        staleTime: 0,
         queryFn: async ({ signal, queryKey }): Promise<ChatMessage[]> => {
             const [, viewer, , peer] = queryKey;
             const startedAt = Date.now();
@@ -104,10 +105,12 @@ export function useMessagesQuery(peerUserId?: string) {
         const key = chatKeys.messages(viewerId, peerUserId);
         const contains = () => queryClient.getQueryData<ChatMessage[]>(key)?.some((item) =>
             item.kind === "confirmed" && item.message._id === messageId);
-        while (!signal.aborted && !contains()) {
+        let pagesLoaded = 0;
+        while (!signal.aborted && !contains() && pagesLoaded < MAX_JUMP_PAGES) {
             const cursor = queryClient.getQueryData<HistoryState>(historyKey)?.nextCursor;
             if (!cursor) return false;
             await loadPage();
+            pagesLoaded += 1;
             if (queryClient.getQueryData<HistoryState>(historyKey)?.nextCursor === cursor) return false;
         }
         return !signal.aborted && Boolean(contains());

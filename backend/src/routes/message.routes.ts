@@ -11,5 +11,5 @@ router.get("/conversations", protectRoute, getConversationsForSidebar);
 router.get("/:id", protectRoute, getMessages);
 router.post("/:id/read", protectRoute, markMessagesAsRead);
 router.put("/:id/reaction", protectRoute, setMessageReaction);
-router.post("/send/:id", upload.single("media"), protectRoute, sendMessage);
+router.post("/send/:id", protectRoute, upload.single("media"), sendMessage);
 export default router;

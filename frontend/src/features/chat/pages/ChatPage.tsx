@@ -4,14 +4,8 @@ import { ChatHeader } from "../components/ChatHeader";
 import { ChatComposer } from "../components/ChatComposer";
 import MessageList from "../components/MessageList";
 import { useActiveConversation } from "../hooks/useActiveConversation";
-import { useParams } from "react-router";
 
 export default function ChatPage() {
-    const { userId } = useParams<{ userId: string }>();
-    return <ChatConversationPage key={userId ?? "empty"} />;
-}
-
-function ChatConversationPage() {
     const { frameStyle } = useWallpaper();
     const {
         activeConversation, peerUserId, isResolvingPeer, peerLookupError, retryPeerLookup, isLargeScreen, messagesQuery,

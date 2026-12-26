@@ -243,13 +243,12 @@ export async function sendMessage(req: Request, res: Response) {
         try {
             await newMessage.save();
         } catch (error) {
-            // Validation fails before an insert is attempted.
-            if (uploadedFileId && error instanceof mongoose.Error.ValidationError) {
+            if (uploadedFileId) {
                 await deleteChatMedia(uploadedFileId);
+                uploadedFileId = undefined;
             }
             if (clientMessageId && error instanceof mongoose.mongo.MongoServerError && error.code === 11000 &&
                 error.keyPattern?.clientMessageId) {
-                if (uploadedFileId) await deleteChatMedia(uploadedFileId);
                 if (await existingResponse()) return;
             }
             throw error;

@@ -2,6 +2,9 @@ import type { QueryClient } from "@tanstack/react-query";
 import { chatKeys } from "../hooks/queryKeys";
 import { bufferOlderReadEvent, bufferReadEvent } from "./socketMessageBuffer";
 import { mergeReactionSnapshot } from "./reactionCache";
+import type {
+    ChatMessage, ConfirmedChatMessage, ConversationSummary, Message, MessagesReadEvent, PendingChatMessage, User,
+} from "../types";
 
 const conversationRevisions = new WeakMap<QueryClient, Map<string, number>>();
 
@@ -14,9 +17,6 @@ function noteConversationChange(client: QueryClient, viewerId: string) {
     revisions.set(viewerId, conversationRevision(client, viewerId) + 1);
     conversationRevisions.set(client, revisions);
 }
-import type {
-    ChatMessage, ConfirmedChatMessage, ConversationSummary, Message, MessagesReadEvent, PendingChatMessage, User,
-} from "../types";
 
 export function isConversationMessage(message: { senderId: string; receiverId: string }, viewerId: string, peerId: string) {
     return (message.senderId === viewerId && message.receiverId === peerId) ||

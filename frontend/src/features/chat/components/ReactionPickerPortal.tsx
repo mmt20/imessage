@@ -42,15 +42,25 @@ export function ReactionPickerPortal({ anchor, own, hasMedia, selected, onSelect
             const node = event.target;
             if (node instanceof Node && !target.contains(node) && !panel.contains(node)) onClose();
         };
+        let rafId: number | null = null;
+        const schedulePosition = () => {
+            if (rafId !== null) return;
+            rafId = requestAnimationFrame(() => {
+                rafId = null;
+                position();
+            });
+        };
+        const scrollTarget = target.closest("[data-chat-scroll]") ?? window;
         position();
         const first = panel.querySelector<HTMLButtonElement>("button[aria-pressed='true']") ?? panel.querySelector<HTMLButtonElement>("button");
         first?.focus({ preventScroll: true });
-        window.addEventListener("scroll", position, true);
-        window.addEventListener("resize", position);
+        scrollTarget.addEventListener("scroll", schedulePosition, { passive: true });
+        window.addEventListener("resize", schedulePosition, { passive: true });
         document.addEventListener("pointerdown", onPointerDown);
         return () => {
-            window.removeEventListener("scroll", position, true);
-            window.removeEventListener("resize", position);
+            if (rafId !== null) cancelAnimationFrame(rafId);
+            scrollTarget.removeEventListener("scroll", schedulePosition);
+            window.removeEventListener("resize", schedulePosition);
             document.removeEventListener("pointerdown", onPointerDown);
         };
     }, [anchor, own, hasMedia, onClose]);
