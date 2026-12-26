@@ -1,4 +1,5 @@
-import { Fragment, type UIEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
+import { toast } from "react-hot-toast";
 import { getDateGroupKey } from "@/shared/lib/date";
 import type { UIMessage } from "../types";
 import { useScrollToBottom } from "../hooks/useScrollToBottom";
@@ -6,6 +7,7 @@ import { useHistoryScrollAnchor } from "../hooks/useHistoryScrollAnchor";
 import { useMarkAsRead } from "../hooks/useMarkAsRead";
 import { useChatViewerId } from "../hooks/useChatViewerId";
 import { useIsUserTyping } from "../store/useTypingStore";
+import { useChatUIStore } from "../store/useChatUIStore";
 import { MessageBubble } from "./MessageBubble";
 import { NoConversationPlaceholder } from "./NoConversationPlaceholder";
 import { MessageListSkeleton } from "./MessageListSkeleton";
@@ -24,12 +26,47 @@ interface MessageListProps {
     isLoadingOlder: boolean;
     olderError: unknown;
     onLoadOlder: () => void;
+    onLoadUntilMessage: (id: string, signal: AbortSignal) => Promise<boolean>;
 }
 
-export default function MessageList({ peerUserId, peerName, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder }: MessageListProps) {
+export default function MessageList({ peerUserId, peerName, messages, isLoading, error, onRetry, hasOlder, isLoadingOlder, olderError, onLoadOlder, onLoadUntilMessage }: MessageListProps) {
     const { scrollRef, contentRef, onScroll, isNearBottom, unseenCount, scrollToBottom } = useScrollToBottom(peerUserId, messages, !isLoading && !error);
     const isTyping = useIsUserTyping(peerUserId);
     const viewerId = useChatViewerId();
+    const navigation = useRef<AbortController | null>(null);
+    const [target, setTarget] = useState<{ id: string } | null>(null);
+    const scrolledTarget = useRef<typeof target>(null);
+    useEffect(() => () => navigation.current?.abort(), []);
+    useLayoutEffect(() => {
+        if (!target || scrolledTarget.current === target || !scrollRef.current) return;
+        const container = scrollRef.current;
+        const item = Array.from(container.querySelectorAll<HTMLElement>("[data-history-message]"))
+            .find((element) => element.dataset.historyMessage === target.id);
+        if (!item) return;
+        const bounds = item.getBoundingClientRect();
+        const viewport = container.getBoundingClientRect();
+        container.scrollTop += bounds.top - viewport.top - (viewport.height - bounds.height) / 2;
+        scrolledTarget.current = target;
+    }, [target, messages, scrollRef]);
+    useEffect(() => {
+        if (!target) return;
+        const timer = setTimeout(() => setTarget(null), 1800);
+        return () => clearTimeout(timer);
+    }, [target]);
+    const navigateToMessage = async (id: string) => {
+        navigation.current?.abort();
+        const controller = new AbortController();
+        navigation.current = controller;
+        try {
+            const found = await onLoadUntilMessage(id, controller.signal);
+            if (controller.signal.aborted) return;
+            if (found) setTarget({ id });
+            else toast.error("Original message is unavailable");
+        } catch {
+            if (!controller.signal.aborted) toast.error("Could not load the original message");
+        }
+    };
+    const confirmedById = new Map(messages.filter((message) => message.kind === "confirmed").map((message) => [message.id, message]));
     useMarkAsRead(peerUserId, isNearBottom, messages);
     const lastReadId = [...messages].reverse().find((message) => message.kind === "confirmed" && message.role === "me" && message.readAt)?.id;
     const { captureAnchor, updateAnchorOnScroll } = useHistoryScrollAnchor(scrollRef, peerUserId, messages, isLoadingOlder);
@@ -60,13 +97,20 @@ export default function MessageList({ peerUserId, peerName, messages, isLoading,
                         </div>
                     )}
                     {messages.map((message, index) => {
+                        const original = message.replyTo && !message.replyTo.deleted ? confirmedById.get(message.replyTo.messageId) : undefined;
+                        const resolved = original ? { ...message, replyTo: {
+                            messageId: original.id, senderId: original.senderId, text: original.text,
+                            mediaKind: original.imageUrl ? "image" as const : original.videoUrl ? "video" as const : undefined,
+                        } } : message;
                         const group = getDateGroupKey(message.createdAt);
                         const previousGroup = index > 0 ? getDateGroupKey(messages[index - 1].createdAt) : null;
                         return (
                             <Fragment key={message.id}>
                                 {group !== previousGroup && <MessageDateSeparator date={message.createdAt} />}
-                                <div data-history-message={message.id}>
-                                    <MessageBubble message={message} peerUserId={peerUserId} viewerId={viewerId} />
+                                <div data-history-message={message.id} className={target?.id === message.id ? "rounded-xl ring-2 ring-accent" : undefined}>
+                                    <MessageBubble message={resolved} peerUserId={peerUserId} peerName={peerName} viewerId={viewerId}
+                                        onReply={(reply) => useChatUIStore.getState().setReplyTarget(peerUserId, reply)}
+                                        onNavigate={(id) => { void navigateToMessage(id); }} />
                                     {message.id === lastReadId && <p className="pr-2 text-right text-xs text-muted" title={message.readAt ?? undefined}>Read</p>}
                                 </div>
                             </Fragment>

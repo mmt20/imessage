@@ -1,12 +1,14 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { SidebarTab } from "../types";
+import type { ReplyPreview, SidebarTab } from "../types";
 
 interface ChatUIStore {
     isSoundEnabled: boolean;
     sidebarTab: SidebarTab;
     searchQuery: string;
     drafts: Record<string, string>;
+    replyTargets: Record<string, ReplyPreview>;
+    setReplyTarget: (peerUserId: string, reply: ReplyPreview | null) => void;
     setSoundEnabled: (enabled: boolean) => void;
     setSidebarTab: (tab: SidebarTab) => void;
     setSearchQuery: (query: string) => void;
@@ -21,6 +23,13 @@ export const useChatUIStore = create<ChatUIStore>()(persist(
         sidebarTab: "chats",
         searchQuery: "",
         drafts: {},
+        replyTargets: {},
+        setReplyTarget: (id, reply) => set((state) => {
+            const replyTargets = { ...state.replyTargets };
+            if (reply) replyTargets[id] = reply;
+            else delete replyTargets[id];
+            return { replyTargets };
+        }),
         setSoundEnabled: (isSoundEnabled) => set({ isSoundEnabled }),
         setSidebarTab: (sidebarTab) => set({ sidebarTab }),
         setSearchQuery: (searchQuery) => set({ searchQuery }),
@@ -30,7 +39,7 @@ export const useChatUIStore = create<ChatUIStore>()(persist(
             delete drafts[id];
             return { drafts };
         }),
-        resetTransientState: () => set({ searchQuery: "", drafts: {} }),
+        resetTransientState: () => set({ searchQuery: "", drafts: {}, replyTargets: {} }),
     }),
     {
         name: "chat-ui-store",

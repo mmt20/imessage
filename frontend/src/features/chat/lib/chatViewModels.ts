@@ -20,6 +20,7 @@ export function toUIMessage(message: ChatMessage, viewerId?: string): UIMessage 
             id: message.clientId,
             role: "me",
             text: message.text ?? "",
+            replyTo: message.replyTo,
             time: formatMessageTime(message.createdAt),
             createdAt: message.createdAt,
             imageUrl: message.mediaKind === "image" ? message.previewUrl : undefined,
@@ -34,6 +35,8 @@ export function toUIMessage(message: ChatMessage, viewerId?: string): UIMessage 
     return {
         id: dto._id,
         role: dto.senderId === viewerId ? "me" : "them",
+        senderId: dto.senderId,
+        replyTo: dto.replyTo ?? (dto.replyToMessageId ? { messageId: dto.replyToMessageId, deleted: true } : undefined),
         text: dto.text ?? "",
         time: formatMessageTime(dto.createdAt),
         createdAt: dto.createdAt,

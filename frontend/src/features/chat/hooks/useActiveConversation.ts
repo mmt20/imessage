@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { toPeer, toUIMessage } from "../lib/chatViewModels";
+import { isConversationEntry } from "../lib/messageCache";
 import { useChatViewerId } from "./useChatViewerId";
 import { useConversationsQuery } from "./useConversationsQuery";
 import { useMessagesQuery } from "./useMessagesQuery";
@@ -29,7 +30,9 @@ export function useActiveConversation() {
     const activeConversation: ActiveConversation | null = user ? {
         id: user._id,
         peer: toPeer(user),
-        messages: (messagesQuery.data ?? []).map((message) => toUIMessage(message, viewerId)),
+        messages: (messagesQuery.data ?? [])
+            .filter((message) => Boolean(viewerId && isConversationEntry(message, viewerId, user._id)))
+            .map((message) => toUIMessage(message, viewerId)),
     } : null;
     const isResolvingPeer = Boolean(peerUserId && !user && (usersQuery.isPending || conversationsQuery.isPending));
     const peerLookupError = peerUserId && !user ? usersQuery.error ?? conversationsQuery.error : null;

@@ -4,7 +4,7 @@ import { fetchMessagePage } from "../api/chatApi";
 import type { ChatMessage } from "../types";
 import { chatKeys } from "./queryKeys";
 import { useChatViewerId } from "./useChatViewerId";
-import { appendSocketMessage, applyMessagesRead, mergeHistoryPage, reconcileMessages } from "../lib/messageCache";
+import { appendSocketMessage, applyMessagesRead, isConversationEntry, isConversationMessage, mergeHistoryPage, reconcileMessages } from "../lib/messageCache";
 import { beginOlderReadBuffer, takeBufferedMessages, takeBufferedReadEvents } from "../lib/socketMessageBuffer";
 import { reconcileReactionUpdates } from "../lib/reactionCache";
 
@@ -18,14 +18,20 @@ export function useMessagesQuery(peerUserId?: string) {
     const queryClient = useQueryClient();
     const historyKey = chatKeys.history(viewerId ?? "", peerUserId ?? "");
     const history = useQuery<HistoryState>({ queryKey: historyKey, queryFn: skipToken });
-    const inFlight = useRef(new Set<string>());
+    const inFlight = useRef(new Map<string, Promise<void>>());
     const query = useQuery({
         queryKey: chatKeys.messages(viewerId ?? "", peerUserId ?? ""),
-        queryFn: async ({ signal }): Promise<ChatMessage[]> => {
+        staleTime: 0,
+        queryFn: async ({ signal, queryKey }): Promise<ChatMessage[]> => {
+            const [, viewer, , peer] = queryKey;
             const startedAt = Date.now();
-            const page = await fetchMessagePage(peerUserId!, undefined, signal);
-            const existing = queryClient.getQueryData<ChatMessage[]>(chatKeys.messages(viewerId!, peerUserId!)) ?? [];
-            const historyKey = chatKeys.history(viewerId!, peerUserId!);
+            const page = await fetchMessagePage(peer, undefined, signal);
+            if (page.messages.some((message) => !isConversationMessage(message, viewer, peer))) {
+                throw new Error("Received messages for a different conversation");
+            }
+            const existing = (queryClient.getQueryData<ChatMessage[]>(chatKeys.messages(viewer, peer)) ?? [])
+                .filter((entry) => isConversationEntry(entry, viewer, peer));
+            const historyKey = chatKeys.history(viewer, peer);
             const previousHistory = queryClient.getQueryData<HistoryState>(historyKey);
             const headIds = new Set(page.messages.map((message) => message._id));
             const overlaps = existing.some((item) => item.kind === "confirmed" && headIds.has(item.message._id));
@@ -33,26 +39,32 @@ export function useMessagesQuery(peerUserId?: string) {
             if (!signal.aborted && !keepOlder) {
                 queryClient.setQueryData<HistoryState>(historyKey, { nextCursor: page.nextCursor, loadedOlder: false });
             }
-            const buffered = takeBufferedMessages(viewerId!, peerUserId!);
+            const buffered = takeBufferedMessages(viewer, peer);
             const withSocketMessages = buffered.reduce(
                 (list, item) => appendSocketMessage(list, item.message, item.receivedAt), existing,
             );
-            const reconciled = takeBufferedReadEvents(viewerId!, peerUserId!).reduce(
+            const reconciled = takeBufferedReadEvents(viewer, peer).reduce(
                 (list, event) => applyMessagesRead(list, event), reconcileMessages(page.messages, withSocketMessages, startedAt),
             );
             const oldest = page.messages[0];
-            if (!keepOlder || !oldest) return reconcileReactionUpdates(queryClient, viewerId!, reconciled);
+            if (!keepOlder || !oldest) return reconcileReactionUpdates(queryClient, viewer, reconciled);
             const older = existing.filter((item) => item.kind === "confirmed" &&
                 (Date.parse(item.message.createdAt ?? "") < Date.parse(oldest.createdAt ?? "") ||
                 (item.message.createdAt === oldest.createdAt && item.message._id < oldest._id)));
             const olderMessages = older.flatMap((item) => item.kind === "confirmed" ? [item.message] : []);
-            return reconcileReactionUpdates(queryClient, viewerId!, mergeHistoryPage(reconciled, olderMessages));
+            return reconcileReactionUpdates(queryClient, viewer, mergeHistoryPage(reconciled, olderMessages));
         },
         enabled: Boolean(viewerId && peerUserId),
     });
 
     const older = useMutation({
-        mutationFn: ({ peer, cursor }: { viewer: string; peer: string; cursor: string }) => fetchMessagePage(peer, cursor),
+        mutationFn: async ({ viewer, peer, cursor }: { viewer: string; peer: string; cursor: string }) => {
+            const page = await fetchMessagePage(peer, cursor);
+            if (page.messages.some((message) => !isConversationMessage(message, viewer, peer))) {
+                throw new Error("Received messages for a different conversation");
+            }
+            return page;
+        },
         onMutate: ({ viewer, peer }) => beginOlderReadBuffer(viewer, peer),
         onSuccess: (page, { viewer, peer, cursor }, readBuffer) => {
             const key = chatKeys.messages(viewer, peer);
@@ -70,19 +82,38 @@ export function useMessagesQuery(peerUserId?: string) {
             inFlight.current.delete(JSON.stringify([viewer, peer]));
         },
     });
-    const loadOlder = async () => {
-        const cursor = history.data?.nextCursor;
+    const loadPage = (): Promise<void> => {
+        const cursor = queryClient.getQueryData<HistoryState>(historyKey)?.nextCursor;
         const key = JSON.stringify([viewerId, peerUserId]);
-        if (!viewerId || !peerUserId || !cursor || inFlight.current.has(key)) return;
-        inFlight.current.add(key);
+        const pending = inFlight.current.get(key);
+        if (pending) return pending;
+        if (!viewerId || !peerUserId || !cursor) return Promise.resolve();
+        const request = older.mutateAsync({ viewer: viewerId, peer: peerUserId, cursor }).then(() => undefined);
+        inFlight.current.set(key, request);
+        return request;
+    };
+    const loadOlder = async () => {
         try {
-            await older.mutateAsync({ viewer: viewerId, peer: peerUserId, cursor });
+            await loadPage();
         } catch {
             // The caller renders the mutation error and offers a retry.
         }
     };
+    const loadUntilMessage = async (messageId: string, signal: AbortSignal) => {
+        if (!viewerId || !peerUserId) return false;
+        const key = chatKeys.messages(viewerId, peerUserId);
+        const contains = () => queryClient.getQueryData<ChatMessage[]>(key)?.some((item) =>
+            item.kind === "confirmed" && item.message._id === messageId);
+        while (!signal.aborted && !contains()) {
+            const cursor = queryClient.getQueryData<HistoryState>(historyKey)?.nextCursor;
+            if (!cursor) return false;
+            await loadPage();
+            if (queryClient.getQueryData<HistoryState>(historyKey)?.nextCursor === cursor) return false;
+        }
+        return !signal.aborted && Boolean(contains());
+    };
     return {
-        ...query, hasOlder: Boolean(history.data?.nextCursor), loadOlder,
+        ...query, hasOlder: Boolean(history.data?.nextCursor), loadOlder, loadUntilMessage,
         isLoadingOlder: older.isPending && older.variables?.peer === peerUserId,
         olderError: older.variables?.peer === peerUserId ? older.error : null,
     };

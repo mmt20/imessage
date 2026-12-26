@@ -17,6 +17,8 @@ export function useChatComposer(peerUserId: string) {
     const viewerId = useChatViewerId();
     const text = useChatUIStore((state) => state.drafts[peerUserId] ?? "");
     const setDraft = useChatUIStore((state) => state.setDraft);
+    const replyTo = useChatUIStore((state) => state.replyTargets[peerUserId]);
+    const setReplyTarget = useChatUIStore((state) => state.setReplyTarget);
     const isSoundEnabled = useChatUIStore((state) => state.isSoundEnabled);
     const { playRandomKeyStrokeSound } = useKeyboardSound();
     const { mutate } = useSendMessageMutation();
@@ -67,8 +69,10 @@ export function useChatComposer(peerUserId: string) {
             stagedRef.current = null;
             setStaged(null);
         }
-        mutate({ viewerId, peerUserId, text: text.trim() || undefined, file: attachment?.file, clientId });
+        mutate({ viewerId, peerUserId, text: text.trim() || undefined, file: attachment?.file, clientId, replyTo });
+        setReplyTarget(peerUserId, null);
         if (isSoundEnabled) playRandomKeyStrokeSound();
     };
-    return { text, updateText, send, staged, stageAttachment, removeAttachment, canSend: Boolean(viewerId) };
+    return { text, updateText, send, staged, stageAttachment, removeAttachment, replyTo,
+        cancelReply: () => setReplyTarget(peerUserId, null), canSend: Boolean(viewerId) };
 }

@@ -18,6 +18,15 @@ import type {
     ChatMessage, ConfirmedChatMessage, ConversationSummary, Message, MessagesReadEvent, PendingChatMessage, User,
 } from "../types";
 
+export function isConversationMessage(message: { senderId: string; receiverId: string }, viewerId: string, peerId: string) {
+    return (message.senderId === viewerId && message.receiverId === peerId) ||
+        (message.senderId === peerId && message.receiverId === viewerId);
+}
+
+export function isConversationEntry(entry: ChatMessage, viewerId: string, peerId: string) {
+    return isConversationMessage(entry.kind === "confirmed" ? entry.message : entry, viewerId, peerId);
+}
+
 export function toConfirmed(message: Message, receivedAt?: number): ConfirmedChatMessage {
     return { kind: "confirmed", message, receivedAt };
 }

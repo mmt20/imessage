@@ -31,10 +31,11 @@ export function fingerprintFile(buffer: Buffer): string {
 }
 
 export function matchesSendPayload(
-    existing: { receiverId: unknown; text?: string | null; attachmentFingerprint?: string | null },
-    incoming: { receiverId: string; text: string; attachmentFingerprint: string | null },
+    existing: { receiverId: unknown; text?: string | null; attachmentFingerprint?: string | null; replyToMessageId?: unknown },
+    incoming: { receiverId: string; text: string; attachmentFingerprint: string | null; replyToMessageId?: string },
 ): boolean {
     return String(existing.receiverId) === incoming.receiverId &&
         (existing.text ?? "") === incoming.text &&
-        (existing.attachmentFingerprint ?? null) === incoming.attachmentFingerprint;
+        (existing.attachmentFingerprint ?? null) === incoming.attachmentFingerprint &&
+        String(existing.replyToMessageId ?? "") === (incoming.replyToMessageId ?? "");
 }

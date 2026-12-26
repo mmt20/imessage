@@ -9,7 +9,7 @@ import {
 } from "../lib/messageCache";
 import { getPreviewUrl, registerPreviewUrl, revokePreviewUrl } from "../lib/objectUrlRegistry";
 import { useChatUIStore } from "../store/useChatUIStore";
-import type { ChatMessage, Message, PendingChatMessage } from "../types";
+import type { ChatMessage, Message, PendingChatMessage, ReplyPreview } from "../types";
 import { chatKeys } from "./queryKeys";
 import { reconcileReactionUpdates } from "../lib/reactionCache";
 
@@ -18,6 +18,8 @@ export interface SendMessageVariables {
     peerUserId: string;
     text?: string;
     file?: File;
+    replyTo?: ReplyPreview;
+    replyToMessageId?: string;
     clientId: string;
     isRetry?: boolean;
 }
@@ -36,7 +38,8 @@ export function useSendMessageMutation() {
         queryClient.getQueryData<AuthUser>(authKeys.me(context.clerkUserId))?._id === viewerId;
 
     const mutation = useMutation<Message, Error, SendMessageVariables, SendContext>({
-        mutationFn: ({ viewerId, peerUserId, text, file, clientId }) => {
+        mutationFn: ({ viewerId, peerUserId, text, file, clientId, replyTo, replyToMessageId }) => {
+            const replyId = replyTo?.messageId ?? replyToMessageId;
             const confirmed = queryClient.getQueryData<ChatMessage[]>(chatKeys.messages(viewerId, peerUserId))
                 ?.find((item) => item.kind === "confirmed" && item.message.clientMessageId === clientId &&
                     item.message.senderId === viewerId);
@@ -46,9 +49,10 @@ export function useSendMessageMutation() {
                 body.append("media", file);
                 body.append("clientMessageId", clientId);
                 if (text) body.append("text", text);
+                if (replyId) body.append("replyToMessageId", replyId);
                 return sendMessage(peerUserId, body);
             }
-            return sendMessage(peerUserId, { text, clientMessageId: clientId });
+            return sendMessage(peerUserId, { text, clientMessageId: clientId, replyToMessageId: replyId });
         },
         onMutate: (variables) => {
             if (!clerkUserId || !isCurrentViewer({ clientId: "", clerkUserId }, variables.viewerId)) {
@@ -75,9 +79,10 @@ export function useSendMessageMutation() {
                 kind: "pending", clientId, status: "sending",
                 senderId: variables.viewerId, receiverId: variables.peerUserId,
                 text: variables.text, previewUrl,
+                replyTo: variables.replyTo,
                 mediaKind: variables.file ? (variables.file.type.startsWith("video/") ? "video" : "image") : undefined,
                 createdAt: new Date().toISOString(),
-                retryPayload: { text: variables.text, file: variables.file },
+                retryPayload: { text: variables.text, file: variables.file, replyToMessageId: variables.replyTo?.messageId ?? variables.replyToMessageId },
             };
             queryClient.setQueryData<ChatMessage[]>(key, (list = []) => upsertPendingMessage(list, pending));
             const ui = useChatUIStore.getState();

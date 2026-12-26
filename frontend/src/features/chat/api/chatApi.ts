@@ -32,6 +32,6 @@ export async function fetchMessagePage(peerUserId: string, cursor?: string, sign
     })).data;
 }
 
-export async function sendMessage(peerUserId: string, payload: { text?: string; clientMessageId: string } | FormData): Promise<Message> {
+export async function sendMessage(peerUserId: string, payload: { text?: string; clientMessageId: string; replyToMessageId?: string } | FormData): Promise<Message> {
     return (await axiosInstance.post<Message>(`/messages/send/${peerUserId}`, payload)).data;
 }

@@ -8,6 +8,7 @@ import {
     matchesSendPayload, MAX_HISTORY_LIMIT,
 } from "../lib/messageHistory.js";
 import { emitToUser } from "../lib/socket.js";
+import { withReplyPreviews } from "../lib/messageReplies.js";
 
 export async function getUsersForSidebar(req: Request, res: Response) {
     try {
@@ -128,7 +129,7 @@ export async function getMessages(req: Request, res: Response) {
         // Older clients still receive the complete ascending array.
         if (req.query.limit === undefined && req.query.cursor === undefined) {
             const messages = await Message.find(conversation).sort({ createdAt: 1, _id: 1 });
-            return res.status(200).json(messages);
+            return res.status(200).json(await withReplyPreviews(messages));
         }
 
         const limit = req.query.limit === undefined ? DEFAULT_HISTORY_LIMIT : Number(req.query.limit);
@@ -152,7 +153,7 @@ export async function getMessages(req: Request, res: Response) {
         const page = rows.slice(0, limit);
         const oldest = page.at(-1);
         return res.status(200).json({
-            messages: page.reverse(),
+            messages: await withReplyPreviews(page.reverse()),
             nextCursor: hasMore && oldest ? encodeHistoryCursor(oldest.createdAt, String(oldest._id)) : null,
         });
     } catch (error) {
@@ -180,8 +181,13 @@ export async function sendMessage(req: Request, res: Response) {
             return res.status(400).json({ message: "Invalid clientMessageId" });
         }
         const clientMessageId = typeof rawId === "string" ? rawId.trim() : undefined;
+        const rawReplyId: unknown = req.body?.replyToMessageId;
+        if (rawReplyId !== undefined && (typeof rawReplyId !== "string" || !mongoose.isValidObjectId(rawReplyId))) {
+            return res.status(400).json({ message: "Invalid reply message ID" });
+        }
+        const replyToMessageId = typeof rawReplyId === "string" ? rawReplyId.toLowerCase() : undefined;
         const attachmentFingerprint = req.file ? fingerprintFile(req.file.buffer) : null;
-        const payload = { receiverId, text, attachmentFingerprint };
+        const payload = { receiverId, text, attachmentFingerprint, replyToMessageId };
         const existingResponse = async () => {
             if (!clientMessageId) return false;
             const existing = await Message.findOne({ senderId, clientMessageId }).select("+attachmentFingerprint");
@@ -190,14 +196,23 @@ export async function sendMessage(req: Request, res: Response) {
                 receiverId: existing.receiverId,
                 text: existing.get("text") as string | undefined,
                 attachmentFingerprint: existing.get("attachmentFingerprint") as string | undefined,
+                replyToMessageId: existing.replyToMessageId,
             }, payload)) {
                 res.status(409).json({ message: "clientMessageId was already used for a different message" });
             } else {
-                res.status(200).json(existing);
+                const [message] = await withReplyPreviews([existing]);
+                res.status(200).json(message);
             }
             return true;
         };
         if (await existingResponse()) return;
+        if (replyToMessageId) {
+            const original = await Message.exists({
+                _id: replyToMessageId,
+                $or: [{ senderId, receiverId }, { senderId: receiverId, receiverId: senderId }],
+            });
+            if (!original) return res.status(404).json({ message: "Original message is unavailable" });
+        }
 
         let imageUrl;
         let videoUrl;
@@ -219,6 +234,7 @@ export async function sendMessage(req: Request, res: Response) {
             receiverId,
             text,
             clientMessageId,
+            replyToMessageId,
             attachmentFingerprint: attachmentFingerprint ?? undefined,
             image: imageUrl,
             video: videoUrl,
@@ -240,10 +256,11 @@ export async function sendMessage(req: Request, res: Response) {
         }
 
         // Notify both participants, including their other open tabs.
-        emitToUser(receiverId, "newMessage", newMessage);
-        emitToUser(String(senderId), "newMessage", newMessage);
+        const [message] = await withReplyPreviews([newMessage]);
+        emitToUser(receiverId, "newMessage", message);
+        emitToUser(String(senderId), "newMessage", message);
 
-        res.status(201).json(newMessage);
+        res.status(201).json(message);
     } catch (error) {
         if (error instanceof Error) {
             console.error("Error in sendMessage:", error.message);

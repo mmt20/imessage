@@ -24,6 +24,7 @@ const messageSchema = new mongoose.Schema(
         video: {
             type: String,
         },
+        replyToMessageId: { type: mongoose.Schema.Types.ObjectId, ref: "Message" },
         clientMessageId: { type: String, trim: true },
         attachmentFingerprint: { type: String, select: false },
         readAt: { type: Date, default: null },

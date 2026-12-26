@@ -2,6 +2,13 @@ export const ALLOWED_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "�
 export type AllowedReaction = (typeof ALLOWED_REACTIONS)[number];
 export interface MessageReaction { userId: string; emoji: AllowedReaction }
 export interface ReactionUpdate { messageId: string; reactions: MessageReaction[]; reactionVersion: number }
+export interface ReplyPreview {
+    messageId: string;
+    senderId?: string;
+    text?: string;
+    mediaKind?: "image" | "video";
+    deleted?: boolean;
+}
 
 export interface User {
     _id: string;
@@ -16,6 +23,8 @@ export interface User {
 export interface Message {
     _id: string;
     clientMessageId?: string;
+    replyToMessageId?: string;
+    replyTo?: ReplyPreview;
     senderId: string;
     receiverId: string;
     text?: string;
@@ -56,10 +65,11 @@ export interface PendingChatMessage {
     senderId: string;
     receiverId: string;
     text?: string;
+    replyTo?: ReplyPreview;
     previewUrl?: string;
     mediaKind?: "image" | "video";
     createdAt: string;
-    retryPayload: { text?: string; file?: File };
+    retryPayload: { text?: string; file?: File; replyToMessageId?: string };
 }
 
 export type ChatMessage = ConfirmedChatMessage | PendingChatMessage;
@@ -69,6 +79,8 @@ export type MessageRole = "me" | "them";
 export interface UIMessage {
     id: string;
     role: MessageRole;
+    senderId?: string;
+    replyTo?: ReplyPreview;
     text: string;
     time: string;
     createdAt?: string;
