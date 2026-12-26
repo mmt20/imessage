@@ -408,46 +408,66 @@ export async function searchMessages(req: Request, res: Response) {
         const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const peerObjectId = new mongoose.Types.ObjectId(peerId);
         const viewerObjectId = req.user!._id;
-        const baseFilter = {
-            $or: [
-                { senderId: viewerObjectId, receiverId: peerObjectId },
-                { senderId: peerObjectId, receiverId: viewerObjectId },
-            ],
-            unsentAt: null,
-            deletedFor: { $ne: viewerObjectId },
-            text: { $regex: escaped, $options: "i" },
+        type SearchMessageRow = {
+            _id: mongoose.Types.ObjectId;
+            senderId: mongoose.Types.ObjectId;
+            receiverId: mongoose.Types.ObjectId;
+            text?: string | null;
+            image?: string | null;
+            video?: string | null;
+            createdAt?: Date | null;
+            editedAt?: Date | null;
+            editVersion?: number | null;
         };
-        const filter = cursor
-            ? {
-                $and: [
-                    baseFilter,
-                    { createdAt: { $lte: cursor.createdAt } },
-                    {
-                        $or: [
-                            { createdAt: { $lt: cursor.createdAt } },
-                            { createdAt: cursor.createdAt, _id: { $lt: new mongoose.Types.ObjectId(cursor.id) } },
-                        ],
-                    },
-                ],
-            }
-            : baseFilter;
 
-        const rows = await Message.find(filter)
-            .select("_id senderId receiverId text image video createdAt editedAt editVersion")
-            .sort({ createdAt: -1, _id: -1 })
-            .limit(limit + 1)
-            .maxTimeMS(3000)
-            .lean<Array<{
-                _id: mongoose.Types.ObjectId;
-                senderId: mongoose.Types.ObjectId;
-                receiverId: mongoose.Types.ObjectId;
-                text?: string | null;
-                image?: string | null;
-                video?: string | null;
-                createdAt?: Date | null;
-                editedAt?: Date | null;
-                editVersion?: number | null;
-            }>>();
+        const buildDirectionFilter = (
+            senderId: mongoose.Types.ObjectId,
+            receiverId: mongoose.Types.ObjectId,
+        ) => {
+            const base = {
+                senderId,
+                receiverId,
+                unsentAt: null,
+                deletedFor: { $ne: viewerObjectId },
+                text: { $regex: escaped, $options: "i" },
+            };
+            if (!cursor) return base;
+            return {
+                ...base,
+                createdAt: { $lte: cursor.createdAt },
+                $or: [
+                    { createdAt: { $lt: cursor.createdAt } },
+                    { createdAt: cursor.createdAt, _id: { $lt: new mongoose.Types.ObjectId(cursor.id) } },
+                ],
+            };
+        };
+
+        const queryBranch = (
+            senderId: mongoose.Types.ObjectId,
+            receiverId: mongoose.Types.ObjectId,
+        ) =>
+            Message.find(buildDirectionFilter(senderId, receiverId))
+                .hint({ senderId: 1, receiverId: 1, createdAt: -1, _id: -1 })
+                .select("_id senderId receiverId text image video createdAt editedAt editVersion")
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(limit + 1)
+                .maxTimeMS(3000)
+                .lean<SearchMessageRow[]>();
+
+        const [outgoingRows, incomingRows] = await Promise.all([
+            queryBranch(viewerObjectId, peerObjectId),
+            queryBranch(peerObjectId, viewerObjectId),
+        ]);
+
+        const rows = [...outgoingRows, ...incomingRows]
+            .sort((a, b) => {
+                const timeDiff = (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0);
+                if (timeDiff !== 0) return timeDiff;
+                const aId = String(a._id);
+                const bId = String(b._id);
+                return bId > aId ? 1 : bId < aId ? -1 : 0;
+            })
+            .slice(0, limit + 1);
 
         const hasMore = rows.length > limit;
         const slice = hasMore ? rows.slice(0, limit) : rows;
