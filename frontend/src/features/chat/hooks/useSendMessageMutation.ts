@@ -1,6 +1,6 @@
 import { useAuth, useClerk } from "@clerk/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { isAxiosError } from "axios";
+import { getMessageApiError } from "../lib/messageApiError";
 import { toast } from "react-hot-toast";
 import { authKeys, type AuthUser } from "@/features/auth";
 import { sendMessage } from "../api/chatApi";
@@ -12,6 +12,7 @@ import { useChatUIStore } from "../store/useChatUIStore";
 import type { ChatMessage, Message, PendingChatMessage, ReplyPreview } from "../types";
 import { chatKeys } from "./queryKeys";
 import { reconcileReactionUpdates } from "../lib/reactionCache";
+import { reconcileMessageMutations } from "../lib/messageMutationCache";
 
 export interface SendMessageVariables {
     viewerId: string;
@@ -97,8 +98,9 @@ export function useSendMessageMutation() {
                 const key = chatKeys.messages(variables.viewerId, variables.peerUserId);
                 if (queryClient.getQueryState(key)) {
                     queryClient.setQueryData<ChatMessage[]>(key, (list = []) =>
-                        reconcileReactionUpdates(queryClient, variables.viewerId,
-                            confirmPendingMessage(list, context.clientId, message, Date.now())));
+                        reconcileMessageMutations(queryClient, variables.viewerId,
+                            reconcileReactionUpdates(queryClient, variables.viewerId,
+                                confirmPendingMessage(list, context.clientId, message, Date.now()))));
                 }
                 bumpConversationToTop(queryClient, variables.viewerId, variables.peerUserId, message);
             }
@@ -126,8 +128,7 @@ export function useSendMessageMutation() {
             if (queryClient.getQueryState(key)) {
                 queryClient.setQueryData<ChatMessage[]>(key, (list = []) => markPendingFailed(list, context.clientId));
             }
-            const serverMessage = isAxiosError<{ message?: string }>(error) ? error.response?.data?.message : undefined;
-            toast.error(typeof serverMessage === "string" && serverMessage ? serverMessage : "Failed to send message");
+            toast.error(getMessageApiError(error, "Failed to send message").message);
         },
     });
 

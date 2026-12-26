@@ -16,7 +16,7 @@ export async function setMessageReaction(req: Request, res: Response) {
             $filter: { input: { $ifNull: ["$reactions", []] }, as: "reaction", cond: { $ne: ["$$reaction.userId", userId] } },
         };
         const updated = await Message.findOneAndUpdate(
-            { _id: id, $or: [{ senderId: userId }, { receiverId: userId }] },
+            { _id: id, $or: [{ senderId: userId }, { receiverId: userId }], unsentAt: null, deletedFor: { $ne: userId } },
             [{ $set: {
                 reactions: emoji === null ? others : { $concatArrays: [others, [{ userId, emoji }]] },
                 reactionVersion: { $add: [{ $ifNull: ["$reactionVersion", 0] }, 1] },
@@ -24,8 +24,18 @@ export async function setMessageReaction(req: Request, res: Response) {
             { returnDocument: "after", updatePipeline: true },
         );
         if (!updated) {
-            const exists = await Message.exists({ _id: id });
-            return res.status(exists ? 403 : 404).json({ message: exists ? "Forbidden" : "Message not found" });
+            const existing = await Message.findById(id)
+                .select("senderId receiverId unsentAt +deletedFor")
+                .lean<{ senderId: unknown; receiverId: unknown; unsentAt?: Date | null; deletedFor?: unknown[] }>();
+            if (!existing) return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
+            if (String(existing.senderId) !== String(userId) && String(existing.receiverId) !== String(userId)) {
+                return res.status(403).json({ code: "FORBIDDEN", message: "Forbidden" });
+            }
+            if (existing.deletedFor?.some((entry) => String(entry) === String(userId))) {
+                return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
+            }
+            if (existing.unsentAt) return res.status(409).json({ code: "MESSAGE_UNSENT", message: "Message was unsent" });
+            return res.status(404).json({ code: "NOT_FOUND", message: "Message not found" });
         }
         const result = {
             messageId: String(updated._id),

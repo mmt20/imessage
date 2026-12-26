@@ -28,7 +28,8 @@ export function useChatSidebar() {
             .filter(({ user }) => !search || user.fullName.toLowerCase().includes(search))
             .map(({ user, lastMessage, unreadCount }) => ({
                 id: user._id, name: user.fullName, avatarUrl: user.profilePic, initials: getInitials(user.fullName),
-                preview: `${lastMessage.senderId === viewerId ? "You: " : ""}${lastMessage.text || (lastMessage.image ? "Photo" : lastMessage.video ? "Video" : "Message")}`,
+                preview: lastMessage.unsentAt ? (lastMessage.senderId === viewerId ? "You unsent a message" : "Message unsent") :
+                    `${lastMessage.senderId === viewerId ? "You: " : ""}${lastMessage.text || (lastMessage.image ? "Photo" : lastMessage.video ? "Video" : "Message")}`,
                 timestamp: formatConversationTime(lastMessage.createdAt), unreadCount,
             })),
         users: rows(usersQuery.data ?? []),

@@ -42,7 +42,7 @@ export function ReactionControls({ messageId, viewerId, reactions, own, hasMedia
                 <button ref={trigger} type="button" aria-label="Choose reaction" aria-expanded={open} onClick={() => {
                     setOpen(!open);
                 }}
-                    className={`flex size-8 cursor-pointer items-center justify-center rounded-full text-muted transition-[opacity,background-color,transform] duration-150 hover:scale-110 hover:bg-surface hover:text-accent active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent ${open ? "bg-surface text-accent" : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100"}`}>
+                    className={`flex size-8 cursor-pointer items-center justify-center rounded-full text-muted transition-[opacity,background-color,transform] duration-150 hover:scale-110 hover:bg-surface hover:text-accent active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent ${open ? "bg-surface text-accent" : "[@media(hover:hover)_and_(min-width:1024px)]:opacity-0 [@media(hover:hover)_and_(min-width:1024px)]:group-hover:opacity-100 group-focus-within:opacity-100"}`}>
                     <SmilePlusIcon className="size-4" aria-hidden="true" />
                 </button>
             </div>

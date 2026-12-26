@@ -25,6 +25,15 @@ const messageSchema = new mongoose.Schema(
             type: String,
         },
         replyToMessageId: { type: mongoose.Schema.Types.ObjectId, ref: "Message" },
+        editedAt: { type: Date, default: null },
+        editVersion: { type: Number, default: 0 },
+        lockVersion: { type: Number, default: 0, select: false },
+        unsentAt: { type: Date, default: null },
+        deletedFor: { type: [mongoose.Schema.Types.ObjectId], default: [], select: false },
+        isForwarded: { type: Boolean, default: false },
+        mediaFileId: { type: String, select: false },
+        forwardBatchId: { type: String, select: false },
+        forwardedFromMessageId: { type: mongoose.Schema.Types.ObjectId, select: false },
         clientMessageId: { type: String, trim: true },
         attachmentFingerprint: { type: String, select: false },
         readAt: { type: Date, default: null },
@@ -39,7 +48,13 @@ const messageSchema = new mongoose.Schema(
         timestamps: true,
         toJSON: {
             transform: (_document, result) => {
-                delete result.attachmentFingerprint;
+                const fields: Record<string, unknown> = result;
+                delete fields.attachmentFingerprint;
+                delete fields.lockVersion;
+                delete fields.mediaFileId;
+                delete fields.deletedFor;
+                delete fields.forwardBatchId;
+                delete fields.forwardedFromMessageId;
                 return result;
             },
         },
@@ -47,6 +62,8 @@ const messageSchema = new mongoose.Schema(
 );
 
 messageSchema.index({ senderId: 1, receiverId: 1, createdAt: 1, _id: 1 });
+messageSchema.index({ senderId: 1, receiverId: 1, createdAt: -1, _id: -1 });
+messageSchema.index({ senderId: 1, forwardBatchId: 1 }, { partialFilterExpression: { forwardBatchId: { $type: "string" } } });
 messageSchema.index({ senderId: 1, createdAt: -1, _id: -1 });
 messageSchema.index({ receiverId: 1, createdAt: -1, _id: -1 });
 messageSchema.index({ receiverId: 1, senderId: 1, readAt: 1 });

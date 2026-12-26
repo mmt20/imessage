@@ -6,7 +6,7 @@ import { createSocket } from "@/shared/lib/socket";
 import { SocketConnectionContext, SocketStatusContext, type SocketConnection, type SocketStatus } from "@/shared/lib/socketConnection";
 import {
     clearSocketMessageBuffers, discardBufferedMessages, revokeAllPreviewUrls, revokePreviewUrlsForMessages,
-    resetReactionState, useChatSocketSync, useChatUIStore, type ChatMessage,
+    resetReactionState, clearMessageMutations, useChatSocketSync, useChatUIStore, type ChatMessage,
 } from "@/features/chat";
 
 function subscribeNetwork(callback: () => void) {
@@ -44,6 +44,7 @@ export function SocketBridge({ children }: PropsWithChildren) {
             revokeAllPreviewUrls();
             clearSocketMessageBuffers();
             resetReactionState(queryClient);
+            clearMessageMutations(queryClient);
         } else if (clerkUserId && previousClerkId.current && clerkUserId !== previousClerkId.current) {
             queryClient.removeQueries({ queryKey: authKeys.me(previousClerkId.current), exact: true });
             queryClient.removeQueries({ queryKey: ["chat"] });
@@ -52,6 +53,7 @@ export function SocketBridge({ children }: PropsWithChildren) {
             revokeAllPreviewUrls();
             clearSocketMessageBuffers();
             resetReactionState(queryClient);
+            clearMessageMutations(queryClient);
         }
         previousClerkId.current = isSignedIn ? clerkUserId ?? null : null;
     }, [isLoaded, isSignedIn, clerkUserId, queryClient, resetPresence]);

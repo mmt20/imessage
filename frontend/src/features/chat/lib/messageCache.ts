@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { chatKeys } from "../hooks/queryKeys";
 import { bufferOlderReadEvent, bufferReadEvent } from "./socketMessageBuffer";
 import { mergeReactionSnapshot } from "./reactionCache";
+import { mergeMessageMutationSnapshot } from "./messageMutationCache";
 import type {
     ChatMessage, ConfirmedChatMessage, ConversationSummary, Message, MessagesReadEvent, PendingChatMessage, User,
 } from "../types";
@@ -136,7 +137,7 @@ export function mergeHistoryPage(list: ChatMessage[], messages: Message[]): Chat
         if (item.kind !== "confirmed") continue;
         const pageMessage = confirmed.get(item.message._id)?.message;
         confirmed.set(item.message._id, pageMessage
-            ? { ...item, message: mergeReactionSnapshot(item.message, pageMessage) } : item);
+            ? { ...item, message: mergeMessageMutationSnapshot(mergeReactionSnapshot(item.message, pageMessage), pageMessage) } : item);
     }
     return [
         ...Array.from(confirmed.values()).sort(compareConfirmed),
@@ -152,7 +153,7 @@ export function reconcileMessages(serverMessages: Message[], existing: ChatMessa
         .map((item) => [item.message._id, item.message]));
     const confirmed = [...serverMessages.map((message) => {
         const cached = existingById.get(message._id);
-        const merged = mergeReactionSnapshot(message, cached);
+        const merged = mergeMessageMutationSnapshot(mergeReactionSnapshot(message, cached), cached);
         return toConfirmed(cached?.readAt && !merged.readAt ? { ...merged, readAt: cached.readAt } : merged);
     }), ...retained]
         .sort(compareConfirmed);

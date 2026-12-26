@@ -35,6 +35,23 @@ export interface Message {
     reactionVersion?: number;
     createdAt?: string;
     updatedAt?: string;
+    editedAt?: string | null;
+    editVersion?: number;
+    unsentAt?: string | null;
+    isForwarded?: boolean;
+}
+
+export interface MessageEditedEvent {
+    messageId: string; senderId: string; receiverId: string; text: string; editedAt: string | null; editVersion: number;
+}
+export interface MessageUnsentEvent {
+    messageId: string; senderId: string; receiverId: string; unsentAt: string; editVersion: number;
+}
+export interface MessageDeletedForMeEvent { messageId: string; peerId: string }
+export interface MessageApiError { code?: string; message: string }
+export interface SearchMatch {
+    _id: string; senderId: string; receiverId: string; text?: string; image?: string; video?: string;
+    createdAt?: string; editedAt?: string | null; editVersion?: number; unsentAt?: string | null;
 }
 
 export interface ConversationSummary {
@@ -93,6 +110,9 @@ export interface UIMessage {
     status?: PendingChatMessage["status"];
     clientId?: string;
     retryPayload?: PendingChatMessage["retryPayload"];
+    editedAt?: string | null;
+    unsentAt?: string | null;
+    isForwarded?: boolean;
 }
 
 export interface Peer {

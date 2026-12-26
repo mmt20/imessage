@@ -38,11 +38,7 @@ async function uploadChatMedia(file: UploadableFile) {
 }
 
 async function deleteChatMedia(fileId: string) {
-    try {
-        await imagekit.files.delete(fileId);
-    } catch (error) {
-        console.warn("Unable to remove unused chat media", error);
-    }
+    await imagekit.files.delete(fileId);
 }
 
 export { uploadChatMedia, deleteChatMedia, hasImageKitConfig };

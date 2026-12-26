@@ -10,6 +10,7 @@ import type { ChatMessage, Message, MessagesReadEvent, ReactionUpdate } from "..
 import { chatKeys } from "./queryKeys";
 import { useChatUIStore } from "../store/useChatUIStore";
 import { playIncomingSound } from "../lib/incomingSound";
+import { reconcileMessageMutations } from "../lib/messageMutationCache";
 
 export function useChatSocketSync(socket: Socket | null, viewerId: string | null) {
     const queryClient = useQueryClient();
@@ -34,7 +35,8 @@ export function useChatSocketSync(socket: Socket | null, viewerId: string | null
                 const matchedPending = isOwn && message.clientMessageId && existing.some((item) =>
                     item.kind === "pending" && item.clientId === message.clientMessageId);
                 queryClient.setQueryData<ChatMessage[]>(key, (list = []) =>
-                    reconcileReactionUpdates(queryClient, viewerId, appendSocketMessage(list, message, Date.now())));
+                    reconcileMessageMutations(queryClient, viewerId,
+                        reconcileReactionUpdates(queryClient, viewerId, appendSocketMessage(list, message, Date.now()))));
                 if (matchedPending && message.clientMessageId && !message.image) {
                     const clientId = message.clientMessageId;
                     requestAnimationFrame(() => revokePreviewUrl(clientId));
