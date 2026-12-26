@@ -1,20 +1,11 @@
-import { useAuth, useClerk } from "@clerk/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
-import { authKeys, type AuthUser } from "@/features/auth";
 import { deleteMessageForMe, unsendMessage } from "../api/chatApi";
 import { getMessageApiError } from "../lib/messageApiError";
 import { applyMessageDeletedForMe, applyMessageUnsent } from "../lib/messageCache";
+import { useIsCurrentViewer } from "./useIsCurrentViewer";
 
 interface DeleteVariables { viewerId: string; messageId: string }
-
-function useIsCurrentViewer() {
-    const client = useQueryClient();
-    const { userId } = useAuth();
-    const clerk = useClerk();
-    return (viewerId: string) => Boolean(userId && clerk.user?.id === userId &&
-        client.getQueryData<AuthUser>(authKeys.me(userId))?._id === viewerId);
-}
 
 export function useUnsendMessageMutation() {
     const client = useQueryClient();

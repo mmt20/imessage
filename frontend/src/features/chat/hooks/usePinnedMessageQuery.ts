@@ -1,13 +1,12 @@
-import { useAuth, useClerk } from "@clerk/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
-import { authKeys, type AuthUser } from "@/features/auth";
 import { fetchPinnedMessage, pinMessage, unpinConversation } from "../api/chatApi";
 import { getMessageApiError } from "../lib/messageApiError";
 import { applyPinState } from "../lib/messageCache";
 import { reconcilePinState } from "../lib/messageMutationCache";
 import { chatKeys } from "./queryKeys";
 import { useChatViewerId } from "./useChatViewerId";
+import { useIsCurrentViewer } from "./useIsCurrentViewer";
 
 interface PinVariables {
     viewerId: string;
@@ -19,14 +18,6 @@ interface UnpinVariables {
     viewerId: string;
     peerUserId: string;
     expectedMessageId?: string;
-}
-
-function useIsCurrentViewer() {
-    const client = useQueryClient();
-    const { userId } = useAuth();
-    const clerk = useClerk();
-    return (viewerId: string) => Boolean(userId && clerk.user?.id === userId &&
-        client.getQueryData<AuthUser>(authKeys.me(userId))?._id === viewerId);
 }
 
 export function usePinnedMessageQuery(peerUserId: string | null) {

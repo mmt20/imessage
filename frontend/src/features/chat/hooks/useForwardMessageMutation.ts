@@ -1,7 +1,5 @@
-import { useAuth, useClerk } from "@clerk/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
-import { authKeys, type AuthUser } from "@/features/auth";
 import { forwardMessage } from "../api/chatApi";
 import { getMessageApiError } from "../lib/messageApiError";
 import { appendSocketMessage, bumpConversationToTop } from "../lib/messageCache";
@@ -10,20 +8,13 @@ import { reconcileReactionUpdates } from "../lib/reactionCache";
 import { bufferSocketMessage } from "../lib/socketMessageBuffer";
 import type { ChatMessage } from "../types";
 import { chatKeys } from "./queryKeys";
+import { useIsCurrentViewer } from "./useIsCurrentViewer";
 
 interface ForwardVariables {
     viewerId: string;
     messageId: string;
     recipientIds: string[];
     forwardRequestId: string;
-}
-
-function useIsCurrentViewer() {
-    const client = useQueryClient();
-    const { userId } = useAuth();
-    const clerk = useClerk();
-    return (viewerId: string) => Boolean(userId && clerk.user?.id === userId &&
-        client.getQueryData<AuthUser>(authKeys.me(userId))?._id === viewerId);
 }
 
 export function useForwardMessageMutation() {

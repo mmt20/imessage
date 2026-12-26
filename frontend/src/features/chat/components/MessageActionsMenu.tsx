@@ -1,7 +1,8 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CopyIcon, EllipsisIcon, ForwardIcon, PencilIcon, PinIcon, PinOffIcon, ReplyIcon, Trash2Icon } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { useFloatingPortal } from "../hooks/useFloatingPortal";
 
 export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit, onDelete, unsent = false, isPinned = false, onPinToggle, onForward }: {
     text: string;
@@ -23,41 +24,25 @@ export function MessageActionsMenu({ text, onReply, own, editDeadline, onEdit, o
         setOpen(false);
         if (restoreFocus) trigger.current?.focus();
     }, []);
-    useLayoutEffect(() => {
-        const target = trigger.current;
-        const popup = panel.current;
-        if (!open || !target || !popup) return;
-        const position = () => {
-            const rect = target.getBoundingClientRect();
-            const scroll = target.closest("[data-chat-scroll]")?.getBoundingClientRect();
-            if (scroll && (rect.bottom <= scroll.top || rect.top >= scroll.bottom)) { close(); return; }
-            const { width, height } = popup.getBoundingClientRect();
-            const top = rect.bottom + 6 + height <= window.innerHeight - 8 ? rect.bottom + 6 : rect.top - height - 6;
-            popup.style.top = `${Math.max(8, top)}px`;
-            popup.style.left = `${Math.max(8, Math.min(own ? rect.right - width : rect.left, window.innerWidth - width - 8))}px`;
-            popup.style.visibility = "visible";
+    const computePosition = useCallback((rect: DOMRect, panelRect: DOMRect) => {
+        const { width, height } = panelRect;
+        const top = rect.bottom + 6 + height <= window.innerHeight - 8 ? rect.bottom + 6 : rect.top - height - 6;
+        return {
+            top: Math.max(8, top),
+            left: Math.max(8, Math.min(own ? rect.right - width : rect.left, window.innerWidth - width - 8)),
         };
-        let frame: number | null = null;
-        const schedule = () => {
-            if (frame !== null) return;
-            frame = requestAnimationFrame(() => { frame = null; position(); });
-        };
-        const outside = (event: PointerEvent) => {
-            if (event.target instanceof Node && !target.contains(event.target) && !popup.contains(event.target)) close();
-        };
-        const scrollTarget = target.closest("[data-chat-scroll]") ?? window;
-        position();
-        Array.from(popup.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.getClientRects().length > 0)?.focus({ preventScroll: true });
-        scrollTarget.addEventListener("scroll", schedule, { passive: true });
-        window.addEventListener("resize", schedule, { passive: true });
-        document.addEventListener("pointerdown", outside);
-        return () => {
-            if (frame !== null) cancelAnimationFrame(frame);
-            scrollTarget.removeEventListener("scroll", schedule);
-            window.removeEventListener("resize", schedule);
-            document.removeEventListener("pointerdown", outside);
-        };
-    }, [open, own, close]);
+    }, [own]);
+    const getInitialFocus = useCallback((popup: HTMLElement) =>
+        Array.from(popup.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.getClientRects().length > 0) ?? null,
+    []);
+    useFloatingPortal({
+        open,
+        anchorRef: trigger,
+        panelRef: panel,
+        onClose: close,
+        computePosition,
+        getInitialFocus,
+    });
     const copy = async () => {
         close(true);
         try { await navigator.clipboard.writeText(text); toast.success("Text copied"); }

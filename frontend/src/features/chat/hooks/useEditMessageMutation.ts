@@ -1,20 +1,16 @@
-import { useAuth, useClerk } from "@clerk/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
-import { authKeys, type AuthUser } from "@/features/auth";
 import { editMessage } from "../api/chatApi";
 import { applyMessageEdited } from "../lib/messageCache";
 import { getMessageApiError } from "../lib/messageApiError";
 import { useChatUIStore } from "../store/useChatUIStore";
+import { useIsCurrentViewer } from "./useIsCurrentViewer";
 
 interface EditVariables { viewerId: string; peerUserId: string; messageId: string; text: string }
 
 export function useEditMessageMutation() {
     const client = useQueryClient();
-    const { userId } = useAuth();
-    const clerk = useClerk();
-    const currentViewer = (viewerId: string) => Boolean(userId && clerk.user?.id === userId &&
-        client.getQueryData<AuthUser>(authKeys.me(userId))?._id === viewerId);
+    const currentViewer = useIsCurrentViewer();
     return useMutation({
         mutationFn: ({ messageId, text }: EditVariables) => editMessage(messageId, text),
         onSuccess: (event, variables) => {
